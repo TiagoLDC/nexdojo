@@ -109,6 +109,9 @@ def _condicao(esq, objeto, campo, operador, valor, params):
         if len(valor) > 999:
             # Limite documentado: mais de 999 elementos explícitos fazem a requisição falhar.
             raise ErroApi('Failed: too many SQL variables')
+        if any(not isinstance(v, int) or isinstance(v, bool) for v in valor):
+            # Como a iDFace real (firmware 6.23): IN/NOT IN só com números; lista de textos é recusada.
+            raise ErroApi('Invalid value (string or array expected)')
         if not valor:
             return '0' if op == 'IN' else '1'
         params.extend(valor)

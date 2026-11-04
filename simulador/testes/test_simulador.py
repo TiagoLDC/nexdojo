@@ -240,8 +240,8 @@ class TestSimulador(unittest.TestCase):
         self.post('destroy_objects.fcgi', {'object': 'user_access_rules', 'where': {'user_access_rules': {'user_id': 1}}})
         self.assertEqual(self.catraca.simular_rosto(1)['event'], 7)
 
-        # validade expirada
-        self.post('modify_objects.fcgi', {'object': 'users', 'values': {'end_time': int(time.time()) - 60},
+        # validade expirada (no relógio da catraca, que conta o horário local como UTC)
+        self.post('modify_objects.fcgi', {'object': 'users', 'values': {'end_time': self.catraca.agora() - 60},
                                           'where': {'users': {'id': 1}}})
         self.assertEqual(self.catraca.simular_rosto(1)['event'], 6)
 
@@ -348,14 +348,15 @@ class TestSimulador(unittest.TestCase):
         self.assertEqual(self.post('remote_enroll.fcgi', {'type': 'face', 'user_id': 999, 'save': True, 'sync': True})[0], 400)
 
     def test_relogio(self):
-        from datetime import datetime, timedelta
+        from datetime import datetime, timedelta, timezone
         alvo = datetime.now() + timedelta(hours=2)
         st, corpo, _ = self.req('set_system_time.fcgi', json.dumps({
             'day': alvo.day, 'month': alvo.month, 'year': alvo.year, 'hour': alvo.hour,
             'minute': alvo.minute, 'second': alvo.second}).encode())
         self.assertEqual((st, corpo), (200, b''))
         _, r = self.post('system_information.fcgi')
-        self.assertAlmostEqual(r['time'], int(alvo.timestamp()), delta=3)
+        # A catraca devolve o horário da tela dela contado como UTC, não o Unix real.
+        self.assertAlmostEqual(r['time'], int(alvo.replace(tzinfo=timezone.utc).timestamp()), delta=3)
         self.assertEqual(self.post('set_system_time.fcgi', {'day': '1'})[0], 400)
         self.catraca.desvio_relogio = 0
 

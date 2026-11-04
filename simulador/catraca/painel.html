@@ -118,6 +118,9 @@ let telaTimer = null;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const hora = (ts) => ts ? new Date(ts * 1000).toLocaleString('pt-BR') : '—';
 const horaCurta = (ts) => new Date(ts * 1000).toLocaleTimeString('pt-BR');
+// Horários do relógio da catraca: ela conta o horário local como UTC (ver agora() em app.py).
+const horaCatraca = (ts) => ts ? new Date(ts * 1000).toLocaleString('pt-BR', { timeZone: 'UTC' }) : '—';
+const horaCurtaCatraca = (ts) => new Date(ts * 1000).toLocaleTimeString('pt-BR', { timeZone: 'UTC' });
 
 async function carregar() {
   try {
@@ -168,11 +171,11 @@ function renderUsuarios() {
     const thumb = u.tem_foto
       ? `<img class="thumb" loading="lazy" src="/sim/api/foto/${u.id}?t=${u.image_timestamp}" alt="">`
       : `<div class="thumb">${esc((u.name || '?').trim().charAt(0).toUpperCase())}</div>`;
-    const validade = u.end_time ? ` · válido até ${hora(u.end_time)}` : '';
+    const validade = u.end_time ? ` · válido até ${horaCatraca(u.end_time)}` : '';
     return `<div class="user">${thumb}
       <div><div class="nome">${esc(u.name)}</div>
         <div class="meta">${tagPrevia(u)}id ${u.id} · matrícula ${esc(u.registration) || '—'}${u.grupos ? ' · ' + esc(u.grupos) : ''}${validade}</div>
-        <div class="meta">${esc(u.previa_motivo)} · último acesso ${hora(u.last_access)}</div></div>
+        <div class="meta">${esc(u.previa_motivo)} · último acesso ${horaCatraca(u.last_access)}</div></div>
       <button class="prim" onclick="rosto(${u.id})">Apresentar rosto</button></div>`;
   }).join('');
 }
@@ -212,7 +215,7 @@ function render() {
 
   document.getElementById('logs').innerHTML = e.logs.length ? e.logs.map((l) => {
     const cls = l.event === 7 ? 'ok' : l.event === 3 ? 'warn' : 'bad';
-    return `<tr><td class="num">${horaCurta(l.time)}</td><td><span class="tag ${cls}">${esc(l.evento)}</span> ${esc(l.name || '')}<div class="meta">${esc(l.motivo || '')}</div></td></tr>`;
+    return `<tr><td class="num">${horaCurtaCatraca(l.time)}</td><td><span class="tag ${cls}">${esc(l.evento)}</span> ${esc(l.name || '')}<div class="meta">${esc(l.motivo || '')}</div></td></tr>`;
   }).join('') : '<tr><td class="vazio">Nenhum acesso ainda.</td></tr>';
 
   document.getElementById('reqs').innerHTML = e.requisicoes.length ? e.requisicoes.map((r) => {
@@ -229,7 +232,7 @@ function render() {
 
   document.getElementById('ident').innerHTML = [
     ['Dispositivo', d.modelo], ['Serial', d.serial], ['Firmware', d.firmware], ['Firmware da SecBox', d.secbox],
-    ['MAC', d.mac], ['Device ID', d.device_id], ['Relógio', hora(d.relogio) + (d.desvio_relogio ? ` (desvio de ${d.desvio_relogio}s)` : '')],
+    ['MAC', d.mac], ['Device ID', d.device_id], ['Relógio', horaCatraca(d.relogio) + (d.desvio_relogio ? ` (desvio de ${d.desvio_relogio}s)` : '')],
     ['Ligado há', Math.floor(d.uptime_s / 60) + ' min'],
   ].map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('');
 }

@@ -232,7 +232,10 @@ class Catraca:
                     self.conn.execute('SELECT chave, valor FROM _config WHERE secao = ?', (secao,))}
 
     def agora(self):
-        return int(time.time()) + self.desvio_relogio
+        # Como a iDFace real: o horário local (o da tela) é contado como se fosse UTC, então em
+        # Brasília o "time" fica 3h atrás do Unix real. Vale para o relógio e para as passagens.
+        fuso = int(datetime.now().astimezone().utcoffset().total_seconds())
+        return int(time.time()) + fuso + self.desvio_relogio
 
     def contar(self, tabela):
         with self.trava:
