@@ -53,7 +53,7 @@ const UPDATABLE_FIELDS = [
   'cep', 'address', 'address_number', 'guardian_name', 'guardian_phone', 'guardian_email',
   'guardian_cpf', 'guardian_rg', 'guardian_relation', 'guardian_profession',
   'medical_notes', 'status', 'access_blocked', 'join_date', 'plan_id', 'next_payment_date',
-  'absence_limit', 'last_graduation_date',
+  'absence_limit', 'last_graduation_date', 'tuition_control',
 ];
 
 // GET /api/students
@@ -359,7 +359,7 @@ router.put('/:id', requireAuth, async (req: Request, res: Response, next: NextFu
 
   try {
     const [existing] = await pool.execute<any[]>(
-      'SELECT id, user_id, name, email, belt, belt_rank_id, stripes, status, access_blocked, last_graduation_date FROM students WHERE id = ? AND academy_id = ?',
+      'SELECT id, user_id, name, email, belt, belt_rank_id, stripes, status, access_blocked, tuition_control, last_graduation_date FROM students WHERE id = ? AND academy_id = ?',
       [req.params.id, academyId]
     );
     if (!existing[0]) { res.status(404).json({ error: 'Aluno não encontrado' }); return; }
@@ -372,6 +372,7 @@ router.put('/:id', requireAuth, async (req: Request, res: Response, next: NextFu
       ...(emailChanged ? { email: { type: 'email' as const } } : {}),
       belt:   { enum: BELT_VALUES },
       status: { enum: STATUS_VALUES },
+      tuition_control: { enum: ['secullum', 'nexdojo'] },
     });
     if (errors.length) { res.status(400).json({ error: errors[0] }); return; }
 
@@ -401,15 +402,15 @@ router.put('/:id', requireAuth, async (req: Request, res: Response, next: NextFu
     if (isInstructor) {
       // Instrutor pode editar dados do aluno, mas não campos financeiros/administrativos
       ['status', 'access_blocked', 'plan_id', 'join_date', 'next_payment_date', 'absence_limit',
-       'last_graduation_date', 'user_id'].forEach(f => delete req.body[f]);
+       'last_graduation_date', 'user_id', 'tuition_control'].forEach(f => delete req.body[f]);
     } else if (isStaff) {
       // Colaborador pode cadastrar/aprovar (inclusive status), definir o plano de aula e atualizar faixa/grau, mas não mexe em campos financeiros
       ['access_blocked', 'join_date', 'next_payment_date',
-       'absence_limit', 'last_graduation_date', 'user_id'].forEach(f => delete req.body[f]);
+       'absence_limit', 'last_graduation_date', 'user_id', 'tuition_control'].forEach(f => delete req.body[f]);
     } else if (!isAdmin) {
       // Aluno (ou responsável) editando o cadastro: sem acesso a campos administrativos nem faixa
       ['status', 'access_blocked', 'belt', 'stripes', 'plan_id', 'join_date',
-       'next_payment_date', 'absence_limit', 'last_graduation_date', 'user_id']
+       'next_payment_date', 'absence_limit', 'last_graduation_date', 'user_id', 'tuition_control']
         .forEach(f => delete req.body[f]);
     }
 
@@ -419,6 +420,9 @@ router.put('/:id', requireAuth, async (req: Request, res: Response, next: NextFu
     if (req.body.status === 'Active' && req.body.access_blocked === undefined) {
       req.body.access_blocked = 0;
     }
+
+    // A coluna é NOT NULL: vazio significa "não mexer", não "apagar".
+    if (!req.body.tuition_control) delete req.body.tuition_control;
 
     const fields = Object.keys(req.body).filter(k => UPDATABLE_FIELDS.includes(k));
     if (!fields.length && !newPassword) { res.status(400).json({ error: 'Nenhum campo válido para atualizar' }); return; }
@@ -462,6 +466,17 @@ router.put('/:id', requireAuth, async (req: Request, res: Response, next: NextFu
             to: req.body.status,
             hasAccount: !!existing[0].user_id,
           },
+        });
+      }
+
+      // Onde a mensalidade é controlada decide quem trava o aluno atrasado na catraca (NexDojo
+      // ou Secullum Academia): a troca fica no audit_log como qualquer mudança de bloqueio.
+      if (fields.includes('tuition_control') && req.body.tuition_control !== existing[0].tuition_control) {
+        await logAudit(req, {
+          action: 'student.tuition_control_change',
+          entityType: 'student',
+          entityId: req.params.id,
+          details: { name: existing[0].name, from: existing[0].tuition_control, to: req.body.tuition_control },
         });
       }
 

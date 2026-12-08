@@ -2,7 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Academy, User, Student, Instructor, Staff, AcademyPlan, Language } from '../types';
-import { Settings, Bell, Shield, LogOut, ChevronRight, User as UserIcon, Palette, MapPin, Moon, Sun, X, CreditCard, Wallet, Loader2, Save, CheckCircle2, Crown, Zap, Star as StarIcon, Award, Trophy, Book, Users, Plus, Trash2, Globe, AlertTriangle, Smartphone, Check, Briefcase, Clock, ToggleLeft, ToggleRight, Copy, QrCode, Printer, DoorOpen } from 'lucide-react';
+import { Settings, Bell, Shield, LogOut, ChevronRight, User as UserIcon, Palette, MapPin, Moon, Sun, X, CreditCard, Wallet, Loader2, Save, CheckCircle2, Crown, Zap, Star as StarIcon, Award, Trophy, Book, Users, Plus, Trash2, Globe, AlertTriangle, Smartphone, Check, Briefcase, Clock, ToggleLeft, ToggleRight, Copy, QrCode, Printer, DoorOpen, Database } from 'lucide-react';
 import { fetchAddressByCep, maskCEP, maskPhone } from '../services/cep';
 import { PrivacyValue } from '../components/PrivacyValue';
 import { studentService } from '@/features/students/services/studentService';
@@ -97,6 +97,7 @@ const SettingsView: React.FC<SettingsViewProps> = ({
   const [isEditingNotifications, setIsEditingNotifications] = React.useState(false);
   const [isSavingKimonoLoan, setIsSavingKimonoLoan] = React.useState(false);
   const [isSavingTurnstile, setIsSavingTurnstile] = React.useState(false);
+  const [isSavingTurnstileSecullum, setIsSavingTurnstileSecullum] = React.useState(false);
   const [isEditingBeltSettings, setIsEditingBeltSettings] = React.useState(false);
   const [isEditingPayment, setIsEditingPayment] = React.useState(false);
   const [isEditingQrCode, setIsEditingQrCode] = useState(false);
@@ -334,6 +335,29 @@ const SettingsView: React.FC<SettingsViewProps> = ({
       showNotification('Erro ao alterar configuração. Tente novamente.', 'error');
     } finally {
       setIsSavingKimonoLoan(false);
+    }
+  };
+
+  // Ligada, cada aluno passa a dizer onde a mensalidade é controlada (todos começam no Secullum),
+  // e o NexDojo deixa de travar na catraca por mensalidade quem é controlado pelo Secullum.
+  const handleToggleTurnstileSecullum = async () => {
+    const ligar = !academy.turnstileSecullum;
+    const aviso = ligar
+      ? 'Ativar a catraca pelo Secullum Academia?\n\nTodos os alunos ficam com a mensalidade controlada no Secullum: o NexDojo deixa de travar na catraca por mensalidade vencida, e quem barra o atrasado passa a ser o Secullum, pela conta vencida. Para um aluno que pague pelo NexDojo, troque na ficha dele.'
+      : 'Desativar a catraca pelo Secullum Academia?\n\nO NexDojo volta a travar na catraca todo aluno com a mensalidade vencida no NexDojo, inclusive os que pagam no Secullum.';
+    if (!window.confirm(aviso)) return;
+    setIsSavingTurnstileSecullum(true);
+    try {
+      const saved = await academyService.update(academy.id, { turnstileSecullum: ligar } as any);
+      const merged = { ...academy, ...(saved as Partial<typeof academy>) };
+      onUpdateAcademy(merged);
+      setEditAcademy(merged);
+      showNotification((saved as any).turnstileSecullum ? 'Catraca pelo Secullum ativada!' : 'Catraca pelo Secullum desativada.');
+    } catch (e) {
+      console.error(e);
+      showNotification('Erro ao alterar configuração. Tente novamente.', 'error');
+    } finally {
+      setIsSavingTurnstileSecullum(false);
     }
   };
 
@@ -1081,6 +1105,36 @@ const SettingsView: React.FC<SettingsViewProps> = ({
                 )}
               </button>
             </div>
+            {academy.turnstileEnabled && (
+            <div className="w-full flex items-center justify-between gap-4 p-5 border-t border-slate-100 dark:border-slate-800">
+              <div className="flex items-center gap-4 min-w-0">
+                <div className="bg-slate-100 dark:bg-slate-800 w-10 h-10 rounded-xl flex items-center justify-center shrink-0">
+                  <Database className="text-indigo-500" />
+                </div>
+                <div className="min-w-0">
+                  <h4 className="font-bold text-slate-800 dark:text-slate-100 text-sm">Catraca pelo Secullum Academia</h4>
+                  <p className="text-xs text-slate-400 dark:text-slate-500">
+                    {academy.turnstileSecullum
+                      ? 'Ativado — cada aluno diz, na ficha, se a mensalidade é controlada no NexDojo ou no Secullum'
+                      : 'Desativado — o NexDojo trava na catraca todo aluno com mensalidade vencida'}
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={handleToggleTurnstileSecullum}
+                disabled={isSavingTurnstileSecullum}
+                className="shrink-0 disabled:opacity-50 transition-transform active:scale-90"
+              >
+                {isSavingTurnstileSecullum ? (
+                  <Loader2 size={36} className="text-slate-400 animate-spin" />
+                ) : academy.turnstileSecullum ? (
+                  <ToggleRight size={36} className="text-indigo-600" />
+                ) : (
+                  <ToggleLeft size={36} className="text-slate-400" />
+                )}
+              </button>
+            </div>
+            )}
           </div>
         </section>
       )}

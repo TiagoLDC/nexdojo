@@ -129,7 +129,7 @@ router.put('/:id', requireAuth, requireRole('admin', 'superuser'), async (req: R
     'cep', 'address', 'address_number', 'absence_limit',
     'pix_key', 'pix_type', 'bank_name', 'bank_agency', 'bank_account',
     'current_plan', 'plan_status', 'plan_expiration_date', 'payment_warning_days',
-    'qr_code_presenca', 'kimono_loan_enabled', 'turnstile_enabled',
+    'qr_code_presenca', 'kimono_loan_enabled', 'turnstile_enabled', 'turnstile_secullum',
   ];
 
   if (req.body.kimono_loan_enabled !== undefined) {
@@ -137,6 +137,9 @@ router.put('/:id', requireAuth, requireRole('admin', 'superuser'), async (req: R
   }
   if (req.body.turnstile_enabled !== undefined) {
     req.body.turnstile_enabled = req.body.turnstile_enabled ? 1 : 0;
+  }
+  if (req.body.turnstile_secullum !== undefined) {
+    req.body.turnstile_secullum = req.body.turnstile_secullum ? 1 : 0;
   }
 
   const fields = Object.keys(req.body).filter(k => ALLOWED.includes(k));
@@ -159,10 +162,13 @@ router.put('/:id', requireAuth, requireRole('admin', 'superuser'), async (req: R
     }
 
     // Ligar/desligar a catraca muda o que acontece na porta da academia: fica no audit_log.
+    // A opção do Secullum decide quem trava o aluno atrasado (NexDojo ou Secullum): idem.
     let catracaAntes: boolean | null = null;
-    if (fields.includes('turnstile_enabled')) {
-      const [r] = await pool.execute<any[]>('SELECT turnstile_enabled FROM academies WHERE id = ?', [req.params.id]);
-      catracaAntes = !!r[0]?.turnstile_enabled;
+    let secullumAntes: boolean | null = null;
+    if (fields.includes('turnstile_enabled') || fields.includes('turnstile_secullum')) {
+      const [r] = await pool.execute<any[]>('SELECT turnstile_enabled, turnstile_secullum FROM academies WHERE id = ?', [req.params.id]);
+      if (fields.includes('turnstile_enabled')) catracaAntes = !!r[0]?.turnstile_enabled;
+      if (fields.includes('turnstile_secullum')) secullumAntes = !!r[0]?.turnstile_secullum;
     }
 
     if (fields.length) {
@@ -201,6 +207,12 @@ router.put('/:id', requireAuth, requireRole('admin', 'superuser'), async (req: R
     if (catracaAntes !== null && catracaAntes !== !!req.body.turnstile_enabled) {
       await logAudit(req, {
         action: req.body.turnstile_enabled ? 'turnstile.module_enabled' : 'turnstile.module_disabled',
+        entityType: 'academy', entityId: String(req.params.id), academyId: String(req.params.id),
+      });
+    }
+    if (secullumAntes !== null && secullumAntes !== !!req.body.turnstile_secullum) {
+      await logAudit(req, {
+        action: req.body.turnstile_secullum ? 'turnstile.secullum_enabled' : 'turnstile.secullum_disabled',
         entityType: 'academy', entityId: String(req.params.id), academyId: String(req.params.id),
       });
     }

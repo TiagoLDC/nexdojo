@@ -86,6 +86,11 @@ export interface Student {
   status: 'Active' | 'Inactive' | 'Dropped' | 'Pending';
   /** Acesso bloqueado pela academia — ver src/types/entities.ts, Student.accessBlocked */
   accessBlocked?: boolean;
+  /**
+   * Onde a mensalidade é controlada, quando a academia tem a catraca liberada pelo Secullum
+   * Academia (Academy.turnstileSecullum). 'secullum': o NexDojo não trava na catraca por mensalidade.
+   */
+  tuitionControl?: 'secullum' | 'nexdojo';
   joinDate: string;
   absenceLimit?: number;
   customAbsenceLimit?: string;
@@ -282,6 +287,8 @@ export interface Academy {
   plans?: AcademyPlan[];
   kimonoLoanEnabled?: boolean;
   turnstileEnabled?: boolean;
+  /** Catraca liberada pelo Secullum Academia: cada aluno diz se a mensalidade é no NexDojo ou no Secullum. */
+  turnstileSecullum?: boolean;
 }
 
 export interface KimonoLoan {

@@ -464,6 +464,14 @@ const TurnstileView: React.FC<{ academy: Academy; user: User }> = ({ academy }) 
                           <CheckCircle2 size={10} /> Liberado
                         </span>
                       )}
+                      {p.tuitionControl && (
+                        <span title={p.tuitionControl === 'secullum'
+                          ? 'Mensalidade controlada no Secullum Academia: quem barra o atrasado é o Secullum'
+                          : 'Mensalidade controlada no NexDojo: o NexDojo trava na catraca pelo vencimento'}
+                          className="px-1.5 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
+                          Mensalidade: {p.tuitionControl === 'secullum' ? 'Secullum' : 'NexDojo'}
+                        </span>
+                      )}
                       {p.devices.map((d) => (
                         <span key={d.deviceKey} title={d.message ?? undefined}
                           className={`flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider ${d.state === 'synced'

@@ -62,6 +62,7 @@ const CATEGORIES: Category[] = [
     icon: DoorOpen,
     actions: [
       'turnstile.module_enabled', 'turnstile.module_disabled',
+      'turnstile.secullum_enabled', 'turnstile.secullum_disabled', 'student.tuition_control_change',
       'turnstile.manual_block', 'turnstile.manual_unblock', 'turnstile.external_block_detected', 'turnstile.external_block_cleared',
       'turnstile.release_granted', 'turnstile.release_revoked', 'turnstile.photo_captured',
       'turnstile.link_created', 'turnstile.link_removed', 'turnstile.login_failed',
@@ -103,6 +104,9 @@ const ACTION_LABELS: Record<string, string> = {
   'instructor.permission_change': 'Permissão do instrutor alterada',
   'turnstile.module_enabled': 'Módulo de catraca ativado',
   'turnstile.module_disabled': 'Módulo de catraca desativado',
+  'turnstile.secullum_enabled': 'Catraca pelo Secullum Academia ativada',
+  'turnstile.secullum_disabled': 'Catraca pelo Secullum Academia desativada',
+  'student.tuition_control_change': 'Controle da mensalidade do aluno alterado',
   'turnstile.manual_block': 'Bloqueado manualmente na catraca (NexDojo)',
   'turnstile.manual_unblock': 'Bloqueio manual da catraca retirado',
   'turnstile.external_block_detected': 'Bloqueado externamente pelo sistema da catraca',
@@ -191,6 +195,10 @@ const describeDetails = (entry: AuditLogEntry): string => {
   if (entry.action === 'student.access_change') {
     const acao = d.blocked ? 'Acesso bloqueado' : 'Acesso liberado';
     return `${d.name ?? ''} — ${acao}${d.hasAccount ? '' : ' · sem conta de acesso'}`.trim();
+  }
+  if (entry.action === 'student.tuition_control_change') {
+    const onde = (v: unknown) => (v === 'nexdojo' ? 'NexDojo' : v === 'secullum' ? 'Secullum' : String(v ?? '?'));
+    return `${d.name ?? ''} — mensalidade de ${onde(d.from)} para ${onde(d.to)}`.trim();
   }
   if (entry.action === 'instructor.permission_change') {
     const label = d.permission === 'canViewStudents' ? 'Visualizar alunos' : String(d.permission ?? '');

@@ -143,6 +143,12 @@ interface TurnstilePerson {
   reason: string | null;
   /** Bloqueio por mensalidade, que pode ser liberado temporariamente (o bloqueio manual não pode). */
   overdue: boolean;
+  /**
+   * Só aluno, e só em academia com a catraca liberada pelo Secullum Academia (turnstile_secullum):
+   * onde a mensalidade é controlada. Com 'secullum' o NexDojo não trava por mensalidade; quem
+   * barra o atrasado é o Secullum. null = a academia não usa o Secullum (vale a regra do NexDojo).
+   */
+  tuition_control: 'nexdojo' | 'secullum' | null;
   access_blocked: boolean;
   released_until: string | null;
   release_id: string | null;
@@ -155,16 +161,17 @@ interface TurnstilePerson {
   external_blocks: { id: string; reason: string | null; device_name: string | null; created_at: string }[];
 }
 
-interface TurnstileSettings { grace_days: number; alert_minutes: number }
+interface TurnstileSettings { grace_days: number; alert_minutes: number; secullum: boolean }
 
 async function loadSettings(academyId: string): Promise<TurnstileSettings> {
   const [rows] = await pool.execute<any[]>(
-    'SELECT turnstile_grace_days, turnstile_alert_minutes FROM academies WHERE id = ?',
+    'SELECT turnstile_grace_days, turnstile_alert_minutes, turnstile_secullum FROM academies WHERE id = ?',
     [academyId]
   );
   return {
     grace_days: Number(rows[0]?.turnstile_grace_days ?? 0),
     alert_minutes: Number(rows[0]?.turnstile_alert_minutes ?? 15),
+    secullum: !!rows[0]?.turnstile_secullum,
   };
 }
 
@@ -190,6 +197,8 @@ const formatBRDateTime = (d: Date): string => {
  *  - mensalidade vencida: mesma regra do card "Vencidas" do dashboard e da tela de pagamento
  *    (next_payment_date antes de hoje e plano com valor > 0), com a tolerância em dias
  *    configurada na academia. Plano gratuito ou sem data de vencimento nunca bloqueia.
+ *    Na academia com a catraca liberada pelo Secullum Academia, vale só para aluno marcado
+ *    "mensalidade no NexDojo"; o marcado "no Secullum" é barrado lá, pela conta vencida.
  *
  * O hash da foto é MD5 calculado no banco: as fotos são JPEG de até 400px (compressImage),
  * então o custo é baixo, e evita manter uma coluna "foto alterada em" em toda rota que grava foto.
@@ -207,7 +216,7 @@ async function computePeople(academyId: string): Promise<{ people: TurnstilePers
          ELSE UPPER(SUBSTRING_INDEX(SUBSTRING_INDEX(${a}.photo, ';', 1), '/', -1)) END AS photo_kind`;
 
   const [students] = await pool.execute<any[]>(
-    `SELECT s.id, s.name, s.access_blocked, s.next_payment_date, p.price AS plan_price, ${photoCols('s')}
+    `SELECT s.id, s.name, s.access_blocked, s.tuition_control, s.next_payment_date, p.price AS plan_price, ${photoCols('s')}
        FROM students s LEFT JOIN academy_plans p ON p.id = s.plan_id
       WHERE s.academy_id = ? AND s.status = 'Active'`,
     [academyId]
@@ -244,7 +253,9 @@ async function computePeople(academyId: string): Promise<{ people: TurnstilePers
   for (const s of students) {
     const release = releaseByPerson.get(s.id);
     const price = s.plan_price != null ? parseFloat(s.plan_price) : 0;
-    const overdue = price > 0 && !!s.next_payment_date && addDays(s.next_payment_date, settings.grace_days) < today;
+    const tuition: TurnstilePerson['tuition_control'] = settings.secullum ? (s.tuition_control === 'nexdojo' ? 'nexdojo' : 'secullum') : null;
+    const overdue = tuition !== 'secullum'
+      && price > 0 && !!s.next_payment_date && addDays(s.next_payment_date, settings.grace_days) < today;
     let status: TurnstilePerson['status'] = 'allowed';
     let reason: string | null = null;
     if (s.access_blocked) {
@@ -257,7 +268,7 @@ async function computePeople(academyId: string): Promise<{ people: TurnstilePers
       reason = `Mensalidade vencida em ${formatBR(s.next_payment_date)}`;
     }
     people.push({
-      id: s.id, type: 'student', name: s.name, status, reason, overdue, access_blocked: !!s.access_blocked,
+      id: s.id, type: 'student', name: s.name, status, reason, overdue, tuition_control: tuition, access_blocked: !!s.access_blocked,
       released_until: release && overdue && !s.access_blocked ? release.until.toISOString() : null,
       release_id: release && overdue && !s.access_blocked ? release.id : null,
       photo_hash: s.photo_hash,
@@ -268,7 +279,7 @@ async function computePeople(academyId: string): Promise<{ people: TurnstilePers
   for (const [type, rows] of [['instructor', instructors], ['staff', staff], ['admin', admins]] as const) {
     for (const r of rows) {
       people.push({
-        id: r.id, type, name: r.name, status: 'allowed', reason: null, overdue: false, access_blocked: false,
+        id: r.id, type, name: r.name, status: 'allowed', reason: null, overdue: false, tuition_control: null, access_blocked: false,
         released_until: null, release_id: null, photo_hash: r.photo_hash, photo_problem: photoProblem(r.photo_kind),
         manual_block: null, external_blocks: [],
       });
@@ -1173,7 +1184,7 @@ router.put('/admin/settings', ...adminModulo, async (req: Request, res: Response
     await pool.execute('UPDATE academies SET turnstile_grace_days = ?, turnstile_alert_minutes = ? WHERE id = ?',
       [graceDays, alertMinutes, academyId]);
     await logAudit(req, { action: 'turnstile.settings_changed', entityType: 'academy', entityId: academyId, academyId,
-      details: { before, after: { grace_days: graceDays, alert_minutes: alertMinutes } } });
+      details: { before, after: { ...before, grace_days: graceDays, alert_minutes: alertMinutes } } });
     res.json({ grace_days: graceDays, alert_minutes: alertMinutes });
   } catch (err) {
     next(err);

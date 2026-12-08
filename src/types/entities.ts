@@ -188,6 +188,11 @@ export interface Student {
    * também inativa a matrícula, mas só esta marca diz que foi de propósito.
    */
   accessBlocked?: boolean;
+  /**
+   * Onde a mensalidade é controlada, quando a academia tem a catraca liberada pelo Secullum
+   * Academia (Academy.turnstileSecullum). 'secullum': o NexDojo não trava na catraca por mensalidade.
+   */
+  tuitionControl?: 'secullum' | 'nexdojo';
   joinDate: string;
   absenceLimit?: number;
   customAbsenceLimit?: string;
@@ -388,6 +393,8 @@ export interface Academy {
   kimonoLoanEnabled?: boolean;
   /** Módulo de catraca (integração NexDojo-Catraca). Desligado, nada de catraca funciona. */
   turnstileEnabled?: boolean;
+  /** Catraca liberada pelo Secullum Academia: cada aluno diz se a mensalidade é no NexDojo ou no Secullum. */
+  turnstileSecullum?: boolean;
 }
 
 // ── Kimono Loans ──────────────────────────────────────────────────────────

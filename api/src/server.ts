@@ -69,6 +69,12 @@ async function applySchemaPatches() {
     // Liga/desliga o módulo de catraca por academia. Default 0: academia nenhuma ganha o módulo
     // sozinha; desligado, a API recusa o middleware e a página/menu/aviso somem (routes/turnstile.ts).
     `ALTER TABLE academies ADD COLUMN turnstile_enabled TINYINT(1) NOT NULL DEFAULT 0 COMMENT 'Modulo de catraca ativo nesta academia'`,
+    // Academia cuja catraca passa pelo Secullum Academia (Saikoo): cada aluno diz onde a mensalidade
+    // é controlada. Com 'secullum', quem barra o atrasado é o Secullum e o NexDojo não trava na
+    // câmera por mensalidade. Default 'secullum' porque, ao ligar a opção, ninguém muda de regra
+    // até o admin marcar o aluno como NexDojo. Com a opção da academia desligada, a coluna é ignorada.
+    `ALTER TABLE academies ADD COLUMN turnstile_secullum TINYINT(1) NOT NULL DEFAULT 0 COMMENT 'Catraca liberada pelo Secullum Academia: mensalidade por aluno no NexDojo ou no Secullum'`,
+    `ALTER TABLE students ADD COLUMN tuition_control ENUM('secullum','nexdojo') NOT NULL DEFAULT 'secullum' COMMENT 'Onde a mensalidade e controlada, se academies.turnstile_secullum = 1' AFTER access_blocked`,
   ];
   for (const sql of patches) {
     try {

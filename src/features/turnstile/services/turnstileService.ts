@@ -45,6 +45,8 @@ export interface TurnstilePerson {
   status: 'allowed' | 'blocked';
   reason: string | null;
   overdue: boolean;
+  /** Só aluno de academia com a catraca pelo Secullum Academia; null = a regra é a do NexDojo. */
+  tuitionControl: 'nexdojo' | 'secullum' | null;
   accessBlocked: boolean;
   releasedUntil: string | null;
   releaseId: string | null;

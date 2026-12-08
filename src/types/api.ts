@@ -121,6 +121,11 @@ export interface CreateStudentDTO {
 export type UpdateStudentDTO = Partial<CreateStudentDTO> & {
   /** Bloqueio de acesso pela academia — só admin/superusuário; ver Student.accessBlocked */
   accessBlocked?: boolean;
+  /**
+   * Onde a mensalidade é controlada, quando a academia tem a catraca liberada pelo Secullum
+   * Academia (Academy.turnstileSecullum). 'secullum': o NexDojo não trava na catraca por mensalidade.
+   */
+  tuitionControl?: 'secullum' | 'nexdojo';
 };
 
 export interface GraduateStudentDTO {
@@ -269,6 +274,8 @@ export interface UpdateAcademyDTO {
   plans?: AcademyPlan[];
   kimonoLoanEnabled?: boolean;
   turnstileEnabled?: boolean;
+  /** Catraca liberada pelo Secullum Academia: cada aluno diz se a mensalidade é no NexDojo ou no Secullum. */
+  turnstileSecullum?: boolean;
 }
 
 // ── Kimono Loan DTOs ──────────────────────────────────────────────────────

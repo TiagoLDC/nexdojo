@@ -1960,6 +1960,25 @@ const StudentsView: React.FC<StudentsViewProps> = ({ academy, user }) => {
                     )}
                   </div>
                   )}
+                  {/* Só na academia com a catraca liberada pelo Secullum Academia, e só admin (a API ignora o campo para os outros papéis). */}
+                  {academy.turnstileSecullum && (user.role === 'admin' || user.role === 'superuser') && (
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-400 uppercase mb-2 ml-1">Mensalidade controlada no</label>
+                    <select
+                      value={editingStudent.tuitionControl || 'secullum'}
+                      onChange={(e) => setEditingStudent({...editingStudent, tuitionControl: e.target.value as 'secullum' | 'nexdojo'})}
+                      className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-3 focus:ring-2 focus:ring-indigo-500 outline-none font-bold text-slate-700 dark:text-slate-200"
+                    >
+                      <option value="secullum">Secullum Academia</option>
+                      <option value="nexdojo">NexDojo</option>
+                    </select>
+                    <p className="text-[9px] text-slate-400 mt-1 ml-1 font-medium italic">
+                      {(editingStudent.tuitionControl || 'secullum') === 'secullum'
+                        ? '* Quem barra na catraca por mensalidade é o Secullum, pela conta vencida. O NexDojo não trava por mensalidade.'
+                        : '* O NexDojo trava na catraca pela data de vencimento acima. Não lance contas deste aluno no Secullum.'}
+                    </p>
+                  </div>
+                  )}
                   {!isInstructor && (
                   <div>
                     <label className="block text-[10px] font-bold text-slate-400 uppercase mb-2 ml-1">Limite de Faltas Personalizado</label>
