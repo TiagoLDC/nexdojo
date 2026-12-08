@@ -54,7 +54,9 @@ const CATEGORIES: Category[] = [
     label: 'Usuários e permissões',
     icon: KeyRound,
     actions: ['user.role_change', 'user.status_change', 'user.password_reset_by_admin',
-      'student.access_change', 'student.status_change', 'instructor.permission_change'],
+      'student.access_change', 'student.status_change', 'student.auto_inactivated',
+      'student.auto_reactivated', 'student.auto_reactivate_skipped',
+      'academy.auto_inactivate_change', 'instructor.permission_change'],
   },
   {
     id: 'turnstile',
@@ -101,6 +103,10 @@ const ACTION_LABELS: Record<string, string> = {
   'user.password_reset_by_admin': 'Senha redefinida pelo admin',
   'student.access_change': 'Acesso do aluno bloqueado/liberado',
   'student.status_change': 'Status de matrícula alterado',
+  'student.auto_inactivated': 'Aluno inativado automaticamente (mensalidade vencida)',
+  'academy.auto_inactivate_change': 'Regra de inativação automática alterada',
+  'student.auto_reactivated': 'Aluno reativado automaticamente (pagamento registrado)',
+  'student.auto_reactivate_skipped': 'Pagamento registrado, aluno segue inativo (ainda vencido)',
   'instructor.permission_change': 'Permissão do instrutor alterada',
   'turnstile.module_enabled': 'Módulo de catraca ativado',
   'turnstile.module_disabled': 'Módulo de catraca desativado',
@@ -203,6 +209,19 @@ const describeDetails = (entry: AuditLogEntry): string => {
   if (entry.action === 'instructor.permission_change') {
     const label = d.permission === 'canViewStudents' ? 'Visualizar alunos' : String(d.permission ?? '');
     return `${d.name ?? ''} — ${label}: ${d.granted ? 'concedida' : 'removida'}`.trim();
+  }
+  if (entry.action === 'student.auto_inactivated') {
+    // Chaves em camelCase (interceptor do api.ts).
+    const venc = typeof d.dueDate === 'string' ? d.dueDate.split('-').reverse().join('/') : '?';
+    return `${d.name ?? ''} — mensalidade vencida em ${venc}, mais de ${d.days ?? '?'} dias${d.plan ? ` · ${d.plan}` : ''}`.trim();
+  }
+  if (entry.action === 'student.auto_reactivated' || entry.action === 'student.auto_reactivate_skipped') {
+    const br = (v: unknown) => (typeof v === 'string' ? v.slice(0, 10).split('-').reverse().join('/') : '?');
+    return `${d.name ?? ''} — vencimento de ${br(d.fromDue)} para ${br(d.toDue)}`.trim();
+  }
+  if (entry.action === 'academy.auto_inactivate_change') {
+    const txt = (v: unknown) => (Number(v) > 0 ? `${v} dias após o vencimento` : 'desligada');
+    return `De "${txt(d.from)}" para "${txt(d.to)}"`;
   }
   if (entry.action === 'student.status_change') {
     return `${d.name ?? ''} — de "${d.from}" para "${d.to}"${d.hasAccount ? '' : ' · sem conta de acesso'}`.trim();

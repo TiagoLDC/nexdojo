@@ -1,5 +1,6 @@
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
+import { autoReactivationNote } from '@/features/students/autoReactivationNote';
 import { financeService } from '@/features/finances/services/financeService';
 import { studentService } from '@/features/students/services/studentService';
 import { useTranslation } from '../services/LanguageContext';
@@ -151,6 +152,7 @@ const FinancesView: React.FC<{ academy: Academy; user: User }> = ({ academy }) =
       });
 
       setTransactions(prev => [created, ...prev]);
+      let reactivationNote = '';
 
       // Atualizar próxima mensalidade do aluno se for o caso
       if (created.type === 'income' && (created.category === 'Mensalidade' || created.description.toLowerCase().includes('mensalidade')) && created.studentId) {
@@ -165,6 +167,7 @@ const FinancesView: React.FC<{ academy: Academy; user: User }> = ({ academy }) =
           try {
             const updatedStudent = await studentService.update(student.id, { nextPaymentDate: nextDate });
             setStudents(prev => prev.map(s => s.id === updatedStudent.id ? updatedStudent : s));
+            reactivationNote = autoReactivationNote(updatedStudent);
           } catch {
             // Non-critical, continue
           }
@@ -172,7 +175,7 @@ const FinancesView: React.FC<{ academy: Academy; user: User }> = ({ academy }) =
       }
 
       setIsModalOpen(false);
-      showNotification("Registrado com sucesso!");
+      showNotification(`Registrado com sucesso!${reactivationNote}`, reactivationNote ? 'info' : 'success');
 
       setFormData({
         type: 'income',

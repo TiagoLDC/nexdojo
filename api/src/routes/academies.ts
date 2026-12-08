@@ -130,7 +130,18 @@ router.put('/:id', requireAuth, requireRole('admin', 'superuser'), async (req: R
     'pix_key', 'pix_type', 'bank_name', 'bank_agency', 'bank_account',
     'current_plan', 'plan_status', 'plan_expiration_date', 'payment_warning_days',
     'qr_code_presenca', 'kimono_loan_enabled', 'turnstile_enabled', 'turnstile_secullum',
+    'auto_inactivate_overdue_days',
   ];
+
+  // Vazio = desligado (0). Inteiro: a regra compara dias de calendário.
+  if (req.body.auto_inactivate_overdue_days !== undefined) {
+    const d = Number(req.body.auto_inactivate_overdue_days || 0);
+    if (!Number.isInteger(d) || d < 0 || d > 365) {
+      res.status(400).json({ error: 'Dias para inativação automática devem ser um número inteiro entre 0 e 365' });
+      return;
+    }
+    req.body.auto_inactivate_overdue_days = d;
+  }
 
   if (req.body.kimono_loan_enabled !== undefined) {
     req.body.kimono_loan_enabled = req.body.kimono_loan_enabled ? 1 : 0;
@@ -165,6 +176,12 @@ router.put('/:id', requireAuth, requireRole('admin', 'superuser'), async (req: R
     // A opção do Secullum decide quem trava o aluno atrasado (NexDojo ou Secullum): idem.
     let catracaAntes: boolean | null = null;
     let secullumAntes: boolean | null = null;
+    // Inativação automática por mensalidade vencida muda a matrícula de alunos sem ninguém clicar: idem.
+    let inativarAntes: number | null = null;
+    if (fields.includes('auto_inactivate_overdue_days')) {
+      const [r] = await pool.execute<any[]>('SELECT auto_inactivate_overdue_days FROM academies WHERE id = ?', [req.params.id]);
+      inativarAntes = Number(r[0]?.auto_inactivate_overdue_days ?? 0);
+    }
     if (fields.includes('turnstile_enabled') || fields.includes('turnstile_secullum')) {
       const [r] = await pool.execute<any[]>('SELECT turnstile_enabled, turnstile_secullum FROM academies WHERE id = ?', [req.params.id]);
       if (fields.includes('turnstile_enabled')) catracaAntes = !!r[0]?.turnstile_enabled;
@@ -214,6 +231,14 @@ router.put('/:id', requireAuth, requireRole('admin', 'superuser'), async (req: R
       await logAudit(req, {
         action: req.body.turnstile_secullum ? 'turnstile.secullum_enabled' : 'turnstile.secullum_disabled',
         entityType: 'academy', entityId: String(req.params.id), academyId: String(req.params.id),
+      });
+    }
+
+    if (inativarAntes !== null && inativarAntes !== req.body.auto_inactivate_overdue_days) {
+      await logAudit(req, {
+        action: 'academy.auto_inactivate_change',
+        entityType: 'academy', entityId: String(req.params.id), academyId: String(req.params.id),
+        details: { from: inativarAntes, to: req.body.auto_inactivate_overdue_days },
       });
     }
 

@@ -12,6 +12,7 @@ import { isGuardianOfStudent, getGuardianStudentIds } from '../utils/guardianAcc
 import { getTodayBrasilia } from '../utils/date';
 import { resolveBeltRank } from '../utils/beltRanks';
 import { logAudit } from '../utils/auditLog';
+import { markReactivationExemption, tryAutoReactivate, AutoReactivation } from '../utils/autoInactivate';
 
 const router = Router();
 
@@ -359,7 +360,7 @@ router.put('/:id', requireAuth, async (req: Request, res: Response, next: NextFu
 
   try {
     const [existing] = await pool.execute<any[]>(
-      'SELECT id, user_id, name, email, belt, belt_rank_id, stripes, status, access_blocked, tuition_control, last_graduation_date FROM students WHERE id = ? AND academy_id = ?',
+      'SELECT id, user_id, name, email, belt, belt_rank_id, stripes, status, access_blocked, tuition_control, last_graduation_date, next_payment_date, auto_inactivated_at FROM students WHERE id = ? AND academy_id = ?',
       [req.params.id, academyId]
     );
     if (!existing[0]) { res.status(404).json({ error: 'Aluno não encontrado' }); return; }
@@ -425,6 +426,7 @@ router.put('/:id', requireAuth, async (req: Request, res: Response, next: NextFu
     if (!req.body.tuition_control) delete req.body.tuition_control;
 
     const fields = Object.keys(req.body).filter(k => UPDATABLE_FIELDS.includes(k));
+    let autoReactivation: AutoReactivation = null;
     if (!fields.length && !newPassword) { res.status(400).json({ error: 'Nenhum campo válido para atualizar' }); return; }
 
     if (fields.length) {
@@ -467,6 +469,32 @@ router.put('/:id', requireAuth, async (req: Request, res: Response, next: NextFu
             hasAccount: !!existing[0].user_id,
           },
         });
+      }
+
+      // Reativado na mão já fora do prazo da inativação automática: a rotina não o inativa de
+      // novo por esse mesmo vencimento (utils/autoInactivate.ts).
+      if (statusChanged && req.body.status === 'Active') {
+        await markReactivationExemption('s.id = ?', String(req.params.id), academyId);
+      }
+      // Status trocado por alguém: deixa de ser "inativado pela rotina" e não volta sozinho.
+      if (statusChanged && existing[0].auto_inactivated_at) {
+        await pool.execute('UPDATE students SET auto_inactivated_at = NULL WHERE id = ?', [req.params.id]);
+      }
+
+      // Pagamento registrado (novo vencimento) de aluno que a rotina inativou: volta a Ativo
+      // sozinho, e a resposta avisa a tela para quem registrou saber que ele foi reativado.
+      if (!statusChanged && fields.includes('next_payment_date') && existing[0].auto_inactivated_at
+          && String(req.body.next_payment_date ?? '') !== String(existing[0].next_payment_date ?? '')) {
+        const r = await tryAutoReactivate(String(req.params.id), academyId);
+        autoReactivation = r.result;
+        if (r.result) {
+          await logAudit(req, {
+            action: r.result === 'reactivated' ? 'student.auto_reactivated' : 'student.auto_reactivate_skipped',
+            entityType: 'student',
+            entityId: req.params.id,
+            details: { name: existing[0].name, from_due: existing[0].next_payment_date, to_due: req.body.next_payment_date, days: r.days },
+          });
+        }
       }
 
       // Onde a mensalidade é controlada decide quem trava o aluno atrasado na catraca (NexDojo
@@ -631,7 +659,7 @@ router.put('/:id', requireAuth, async (req: Request, res: Response, next: NextFu
       base64: d.url,
       uploadedAt: d.created_at,
     });
-    res.json({ ...rows[0], documents: (docs as any[]).map(mapDoc), graduationHistory: grad });
+    res.json({ ...rows[0], documents: (docs as any[]).map(mapDoc), graduationHistory: grad, auto_reactivation: autoReactivation });
   } catch (err) {
     next(err);
   }

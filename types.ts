@@ -284,6 +284,8 @@ export interface Academy {
   planStatus?: 'Active' | 'Expired' | 'Trial' | 'Suspended' | 'Canceled';
   planExpirationDate?: string;
   paymentWarningDays?: number;
+  /** Dias de mensalidade vencida até inativar o aluno automaticamente; 0 = desligado. */
+  autoInactivateOverdueDays?: number;
   plans?: AcademyPlan[];
   kimonoLoanEnabled?: boolean;
   turnstileEnabled?: boolean;

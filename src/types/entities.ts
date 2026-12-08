@@ -386,6 +386,8 @@ export interface Academy {
   planStatus?: PlanStatus;
   planExpirationDate?: string;
   paymentWarningDays?: number;
+  /** Dias de mensalidade vencida até inativar o aluno automaticamente; 0 = desligado. */
+  autoInactivateOverdueDays?: number;
   /** Definido só na criação da academia — imutável depois (ver PLANO_GRADUACAO.md D6). */
   sportId?: string;
   qrCodePresenca?: string;

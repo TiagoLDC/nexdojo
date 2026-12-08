@@ -1,5 +1,6 @@
 
 import React, { useState, useEffect, useRef } from 'react';
+import { autoReactivationNote } from '@/features/students/autoReactivationNote';
 import { useLocation, Link } from 'react-router-dom';
 import { Student, Belt, StudentDocument, ClassTemplate, Academy, User } from '../types';
 import { studentService } from '@/features/students/services/studentService';
@@ -171,9 +172,11 @@ const StudentsView: React.FC<StudentsViewProps> = ({ academy, user }) => {
         dueDate: oldDueDate,
       });
       setStudents(prev => prev.map(s => s.id === updated.id ? updated : s));
-      setEditingStudent(prev => prev ? { ...prev, nextPaymentDate: nextDate } : prev);
+      // status junto: o pagamento pode ter reativado o aluno inativado por mensalidade vencida
+      setEditingStudent(prev => prev ? { ...prev, nextPaymentDate: nextDate, status: updated.status ?? prev.status } : prev);
       showNotification(
-        `Mensalidade registrada. Próx. vencimento: ${new Date(nextDate + 'T12:00:00').toLocaleDateString('pt-BR')}`
+        `Mensalidade registrada. Próx. vencimento: ${new Date(nextDate + 'T12:00:00').toLocaleDateString('pt-BR')}.${autoReactivationNote(updated)}`,
+        autoReactivationNote(updated) ? 'info' : 'success'
       );
     } catch {
       showNotification('Erro ao registrar pagamento.', 'error');

@@ -5,6 +5,7 @@ import pool from './db';
 import router from './routes/index';
 import { errorHandler } from './middleware/errorHandler';
 import { requestLogger } from './middleware/requestLogger';
+import { startAutoInactivation } from './utils/autoInactivate';
 
 dotenv.config();
 
@@ -75,6 +76,15 @@ async function applySchemaPatches() {
     // até o admin marcar o aluno como NexDojo. Com a opção da academia desligada, a coluna é ignorada.
     `ALTER TABLE academies ADD COLUMN turnstile_secullum TINYINT(1) NOT NULL DEFAULT 0 COMMENT 'Catraca liberada pelo Secullum Academia: mensalidade por aluno no NexDojo ou no Secullum'`,
     `ALTER TABLE students ADD COLUMN tuition_control ENUM('secullum','nexdojo') NOT NULL DEFAULT 'secullum' COMMENT 'Onde a mensalidade e controlada, se academies.turnstile_secullum = 1' AFTER access_blocked`,
+    // Inativação automática por mensalidade vencida (utils/autoInactivate.ts). 0 = desligado, que é
+    // o default: nenhuma academia passa a inativar aluno sozinha até o admin configurar os dias.
+    `ALTER TABLE academies ADD COLUMN auto_inactivate_overdue_days INT NOT NULL DEFAULT 0 COMMENT 'Dias de mensalidade vencida ate inativar o aluno automaticamente; 0 = desligado'`,
+    // Vencimento para o qual o admin reativou o aluno já fora do prazo: a rotina não o inativa de
+    // novo por aquele mesmo vencimento. Registrado o pagamento, next_payment_date muda e a isenção cai.
+    `ALTER TABLE students ADD COLUMN auto_inactivate_exempt_due DATE NULL COMMENT 'Vencimento isento da inativacao automatica (aluno reativado manualmente)' AFTER tuition_control`,
+    // Marca quem foi inativado PELA ROTINA (e não pelo admin): só esse volta a Ativo sozinho ao
+    // registrar o pagamento. Qualquer troca de status feita por alguém apaga a marca.
+    `ALTER TABLE students ADD COLUMN auto_inactivated_at DATETIME NULL COMMENT 'UTC - inativado pela rotina de mensalidade vencida; NULL = nao' AFTER auto_inactivate_exempt_due`,
   ];
   for (const sql of patches) {
     try {
@@ -328,6 +338,9 @@ async function start() {
   app.listen(PORT, () => {
     console.log(`✓ API rodando em http://localhost:${PORT}`);
   });
+
+  // Rodada de hora em hora; a primeira 1 min após o boot.
+  startAutoInactivation();
 }
 
 start();

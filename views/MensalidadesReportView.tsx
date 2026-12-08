@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { autoReactivationNote } from '@/features/students/autoReactivationNote';
 import { motion } from 'motion/react';
 import {
   CreditCard,
@@ -128,7 +129,8 @@ const MensalidadesReportView: React.FC<{ academy: Academy; user: User }> = ({ ac
       });
       setStudents(prev => prev.map(s => s.id === updated.id ? updated : s));
       showNotification(
-        `Mensalidade de ${student.name} registrada. Próx. vencimento: ${new Date(nextDate + 'T12:00:00').toLocaleDateString('pt-BR')}`
+        `Mensalidade de ${student.name} registrada. Próx. vencimento: ${new Date(nextDate + 'T12:00:00').toLocaleDateString('pt-BR')}.${autoReactivationNote(updated)}`,
+        autoReactivationNote(updated) ? 'info' : 'success'
       );
     } catch {
       showNotification('Erro ao registrar pagamento.', 'error');

@@ -6,6 +6,7 @@ import { requireRole } from '../middleware/requireRole';
 import { getAcademyId } from '../utils/academyScope';
 import { autoLinkUserToEntities } from '../utils/linkEntityUser';
 import { logAudit } from '../utils/auditLog';
+import { markReactivationExemption } from '../utils/autoInactivate';
 
 const router = Router();
 
@@ -247,6 +248,17 @@ router.put('/:id', requireAuth, requireRole('admin', 'superuser'), async (req: R
         `UPDATE students SET access_blocked = ? WHERE user_id = ? AND academy_id = ?`,
         [req.body.status === 'Blocked' ? 1 : 0, req.params.id, academyId]
       );
+      // Troca de status feita por alguém: o aluno deixa de ser "inativado pela rotina".
+      await pool.execute(
+        `UPDATE students SET auto_inactivated_at = NULL WHERE user_id = ? AND academy_id = ?`,
+        [req.params.id, academyId]
+      );
+
+      // Desbloquear a conta reativa a matrícula: vale como reativação manual para a inativação
+      // automática por mensalidade (utils/autoInactivate.ts).
+      if (req.body.status === 'Active' && academyId) {
+        await markReactivationExemption('s.user_id = ?', String(req.params.id), academyId);
+      }
     }
 
     // Auto-vínculo: se email foi alterado ou usuário ainda não tem entidade vinculada, tenta linkar

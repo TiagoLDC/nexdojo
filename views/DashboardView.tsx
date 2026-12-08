@@ -1,5 +1,6 @@
 
 import React, { useMemo, useState } from 'react';
+import { autoReactivationNote } from '@/features/students/autoReactivationNote';
 import { Link } from 'react-router-dom';
 import { motion } from 'motion/react';
 import jsQR from 'jsqr';
@@ -466,7 +467,8 @@ const DashboardView: React.FC<{ academy: Academy | null; user: User; onSwitchAca
       setStudents(prev => prev.map(s => s.id === updated.id ? updated : s));
       setFinances(prev => [...prev, newFinance]);
       showNotification(
-        `Mensalidade de ${student.name} registrada. Próx. vencimento: ${new Date(nextDate + 'T12:00:00').toLocaleDateString('pt-BR')}`
+        `Mensalidade de ${student.name} registrada. Próx. vencimento: ${new Date(nextDate + 'T12:00:00').toLocaleDateString('pt-BR')}.${autoReactivationNote(updated)}`,
+        autoReactivationNote(updated) ? 'info' : 'success'
       );
     } catch {
       showNotification('Erro ao registrar pagamento.', 'error');

@@ -270,6 +270,8 @@ export interface UpdateAcademyDTO {
   bankAgency?: string;
   bankAccount?: string;
   paymentWarningDays?: number;
+  /** Dias de mensalidade vencida até inativar o aluno automaticamente; 0 = desligado. */
+  autoInactivateOverdueDays?: number;
   qrCodePresenca?: string;
   plans?: AcademyPlan[];
   kimonoLoanEnabled?: boolean;

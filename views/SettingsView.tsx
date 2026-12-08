@@ -309,6 +309,8 @@ const SettingsView: React.FC<SettingsViewProps> = ({
       const payload = {
         absenceLimit: editAcademy.absenceLimit,
         paymentWarningDays: editAcademy.paymentWarningDays,
+        // Só o admin vê o campo; sem ele no payload, o colaborador não zera a regra ao salvar.
+        ...(user.role === 'admin' ? { autoInactivateOverdueDays: editAcademy.autoInactivateOverdueDays ?? 0 } : {}),
       };
       const saved = await academyService.update(academy.id, payload);
       onUpdateAcademy({ ...academy, ...saved });
@@ -1219,6 +1221,25 @@ const SettingsView: React.FC<SettingsViewProps> = ({
                     placeholder="Ex: 5"
                   />
                   <p className="text-[9px] text-slate-400 mt-1 ml-1 italic">Dias de antecedência para alertar sobre o vencimento da mensalidade.</p>
+                </div>
+              )}
+              {user.role === 'admin' && (
+                <div>
+                  <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ml-1">Inativar Aluno Após Vencimento (Dias)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    max="365"
+                    value={editAcademy.autoInactivateOverdueDays ?? 0}
+                    onChange={(e) => setEditAcademy({ ...editAcademy, autoInactivateOverdueDays: Math.max(0, Math.min(365, parseInt(e.target.value) || 0)) })}
+                    className="w-full bg-slate-50 dark:bg-slate-800 border-none rounded-2xl px-5 py-4 text-sm font-bold text-slate-800 dark:text-white outline-none focus:ring-2 focus:ring-indigo-500 transition-all"
+                    placeholder="0 = desligado"
+                  />
+                  <p className="text-[9px] text-slate-400 mt-1 ml-1 italic">
+                    {(editAcademy.autoInactivateOverdueDays ?? 0) > 0
+                      ? `O aluno com plano pago e mensalidade vencida há mais de ${editAcademy.autoInactivateOverdueDays} dias passa a Inativo automaticamente.${academy.turnstileSecullum ? ' Alunos com mensalidade controlada no Secullum não são inativados.' : ''} Se você reativar o aluno, ele não é inativado de novo pelo mesmo vencimento.`
+                      : '0 = desligado. Com um número de dias, o aluno com mensalidade vencida há mais tempo que isso é inativado automaticamente.'}
+                  </p>
                 </div>
               )}
             </div>
@@ -2521,7 +2542,7 @@ const SettingsView: React.FC<SettingsViewProps> = ({
               icon={<Bell className="text-amber-500" />}
               title="Notificações Automáticas"
               subtitle={user.role === 'admin'
-                ? `${academy.absenceLimit || 3} Faltas / Aviso de Mensalidade: ${academy.paymentWarningDays || 5} Dias`
+                ? `${academy.absenceLimit || 3} Faltas / Aviso de Mensalidade: ${academy.paymentWarningDays || 5} Dias / Inativação: ${academy.autoInactivateOverdueDays ? `${academy.autoInactivateOverdueDays} dias após o vencimento` : 'desligada'}`
                 : `${academy.absenceLimit || 3} Faltas`
               }
               onClick={() => {
