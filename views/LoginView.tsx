@@ -569,7 +569,8 @@ const LoginView: React.FC<LoginViewProps> = ({ onLogin }) => {
               <p className="login-hero-lead">Gerencie sua academia de BJJ com precisão, eficiência e estilo.</p>
             </div>
 
-            <p className="login-micro">◆ Mais de 320 academias confiam no NexDojo</p>
+            {/* Espaçador: mantém o título no meio do painel (justify-content: space-between) */}
+            <div aria-hidden="true" />
           </aside>
 
           {/* ── Form Panel ── */}
