@@ -71,11 +71,13 @@ async function applySchemaPatches() {
     // sozinha; desligado, a API recusa o middleware e a página/menu/aviso somem (routes/turnstile.ts).
     `ALTER TABLE academies ADD COLUMN turnstile_enabled TINYINT(1) NOT NULL DEFAULT 0 COMMENT 'Modulo de catraca ativo nesta academia'`,
     // Academia cuja catraca passa pelo Secullum Academia (Saikoo): cada aluno diz onde a mensalidade
-    // é controlada. Com 'secullum', quem barra o atrasado é o Secullum e o NexDojo não trava na
-    // câmera por mensalidade. Default 'secullum' porque, ao ligar a opção, ninguém muda de regra
-    // até o admin marcar o aluno como NexDojo. Com a opção da academia desligada, a coluna é ignorada.
+    // é controlada. 'both' (default) = nos dois, como antes da opção: o NexDojo trava pelo vencimento
+    // dele e o Secullum pela conta vencida, e ligar a opção não muda nada para ninguém até o admin
+    // marcar o aluno. 'secullum' = só o Secullum barra, e o vencimento no NexDojo vira espelho da
+    // conta em aberto lá (POST /turnstile/tuition-mirror). 'nexdojo' = só o NexDojo barra.
+    // Com a opção da academia desligada, a coluna é ignorada.
     `ALTER TABLE academies ADD COLUMN turnstile_secullum TINYINT(1) NOT NULL DEFAULT 0 COMMENT 'Catraca liberada pelo Secullum Academia: mensalidade por aluno no NexDojo ou no Secullum'`,
-    `ALTER TABLE students ADD COLUMN tuition_control ENUM('secullum','nexdojo') NOT NULL DEFAULT 'secullum' COMMENT 'Onde a mensalidade e controlada, se academies.turnstile_secullum = 1' AFTER access_blocked`,
+    `ALTER TABLE students ADD COLUMN tuition_control ENUM('both','secullum','nexdojo') NOT NULL DEFAULT 'both' COMMENT 'Onde a mensalidade e controlada, se academies.turnstile_secullum = 1' AFTER access_blocked`,
     // Inativação automática por mensalidade vencida (utils/autoInactivate.ts). 0 = desligado, que é
     // o default: nenhuma academia passa a inativar aluno sozinha até o admin configurar os dias.
     `ALTER TABLE academies ADD COLUMN auto_inactivate_overdue_days INT NOT NULL DEFAULT 0 COMMENT 'Dias de mensalidade vencida ate inativar o aluno automaticamente; 0 = desligado'`,
@@ -92,6 +94,22 @@ async function applySchemaPatches() {
     } catch (err: any) {
       if (err.code !== 'ER_DUP_FIELDNAME' && err.code !== 'ER_DUP_KEYNAME') throw err;
     }
+  }
+
+  // students.tuition_control nasceu (#256) com ENUM('secullum','nexdojo') e default 'secullum'. Ganhou
+  // 'both', que vira o default. Roda uma vez só: enquanto o ENUM não tem 'both', ninguém pode ter
+  // escolhido o valor, e os 'secullum' de então são todos o default antigo (no PRD, em 21/12/2026,
+  // a opção nunca tinha sido ligada e nenhuma ficha trocada) — passam a 'both', que é a regra que
+  // valia para eles. Depois disso, 'secullum' é sempre escolha do admin e não é mais tocado.
+  const [tc] = await pool.query<any[]>(
+    `SELECT COLUMN_TYPE FROM INFORMATION_SCHEMA.COLUMNS
+      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'students' AND COLUMN_NAME = 'tuition_control'`
+  );
+  if (tc[0] && !String(tc[0].COLUMN_TYPE).includes("'both'")) {
+    await pool.query(
+      `ALTER TABLE students MODIFY COLUMN tuition_control ENUM('both','secullum','nexdojo') NOT NULL DEFAULT 'both' COMMENT 'Onde a mensalidade e controlada, se academies.turnstile_secullum = 1'`
+    );
+    await pool.query(`UPDATE students SET tuition_control = 'both' WHERE tuition_control = 'secullum'`);
   }
 
   // Tabela nova: CREATE TABLE IF NOT EXISTS já é idempotente por si só (sem necessidade de try/catch)

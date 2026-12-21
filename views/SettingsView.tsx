@@ -340,13 +340,13 @@ const SettingsView: React.FC<SettingsViewProps> = ({
     }
   };
 
-  // Ligada, cada aluno passa a dizer onde a mensalidade é controlada (todos começam no Secullum),
-  // e o NexDojo deixa de travar na catraca por mensalidade quem é controlado pelo Secullum.
+  // Ligada, cada aluno passa a dizer onde a mensalidade é controlada. Todos começam "nos dois" (a
+  // regra de antes), então ligar não muda nada até o admin trocar a ficha de alguém.
   const handleToggleTurnstileSecullum = async () => {
     const ligar = !academy.turnstileSecullum;
     const aviso = ligar
-      ? 'Ativar a catraca pelo Secullum Academia?\n\nTodos os alunos ficam com a mensalidade controlada no Secullum: o NexDojo deixa de travar na catraca por mensalidade vencida, e quem barra o atrasado passa a ser o Secullum, pela conta vencida. Para um aluno que pague pelo NexDojo, troque na ficha dele.'
-      : 'Desativar a catraca pelo Secullum Academia?\n\nO NexDojo volta a travar na catraca todo aluno com a mensalidade vencida no NexDojo, inclusive os que pagam no Secullum.';
+      ? 'Ativar a catraca pelo Secullum Academia?\n\nNada muda na hora: todos os alunos ficam com a mensalidade controlada no NexDojo e no Secullum, como hoje. Depois, na ficha de cada aluno, escolha "Só no Secullum Academia" (o NexDojo deixa de travar e copia o vencimento do Secullum) ou "Só no NexDojo" (não lance mais contas dele no Secullum).'
+      : 'Desativar a catraca pelo Secullum Academia?\n\nO NexDojo volta a travar na catraca todo aluno com a mensalidade vencida no NexDojo, inclusive os marcados "Só no Secullum Academia", e para de copiar o vencimento do Secullum.';
     if (!window.confirm(aviso)) return;
     setIsSavingTurnstileSecullum(true);
     try {
@@ -1117,7 +1117,7 @@ const SettingsView: React.FC<SettingsViewProps> = ({
                   <h4 className="font-bold text-slate-800 dark:text-slate-100 text-sm">Catraca pelo Secullum Academia</h4>
                   <p className="text-xs text-slate-400 dark:text-slate-500">
                     {academy.turnstileSecullum
-                      ? 'Ativado — cada aluno diz, na ficha, se a mensalidade é controlada no NexDojo ou no Secullum'
+                      ? 'Ativado — cada aluno diz, na ficha, se a mensalidade é controlada no NexDojo, no Secullum ou nos dois'
                       : 'Desativado — o NexDojo trava na catraca todo aluno com mensalidade vencida'}
                   </p>
                 </div>

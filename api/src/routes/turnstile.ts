@@ -145,10 +145,16 @@ interface TurnstilePerson {
   overdue: boolean;
   /**
    * Só aluno, e só em academia com a catraca liberada pelo Secullum Academia (turnstile_secullum):
-   * onde a mensalidade é controlada. Com 'secullum' o NexDojo não trava por mensalidade; quem
-   * barra o atrasado é o Secullum. null = a academia não usa o Secullum (vale a regra do NexDojo).
+   * onde a mensalidade é controlada. 'both' = nos dois (o NexDojo trava pelo vencimento dele e o
+   * Secullum pela conta); 'secullum' = o NexDojo não trava por mensalidade, quem barra o atrasado é
+   * o Secullum; 'nexdojo' = só o NexDojo. null = a academia não usa o Secullum (regra do NexDojo).
    */
-  tuition_control: 'nexdojo' | 'secullum' | null;
+  tuition_control: 'both' | 'nexdojo' | 'secullum' | null;
+  /**
+   * Só para tuition_control 'secullum': o vencimento atual no NexDojo, que é espelho da conta em
+   * aberto no Secullum. O middleware compara e manda em /tuition-mirror só o que mudou.
+   */
+  next_payment_date: string | null;
   access_blocked: boolean;
   released_until: string | null;
   release_id: string | null;
@@ -197,8 +203,8 @@ const formatBRDateTime = (d: Date): string => {
  *  - mensalidade vencida: mesma regra do card "Vencidas" do dashboard e da tela de pagamento
  *    (next_payment_date antes de hoje e plano com valor > 0), com a tolerância em dias
  *    configurada na academia. Plano gratuito ou sem data de vencimento nunca bloqueia.
- *    Na academia com a catraca liberada pelo Secullum Academia, vale só para aluno marcado
- *    "mensalidade no NexDojo"; o marcado "no Secullum" é barrado lá, pela conta vencida.
+ *    Na academia com a catraca liberada pelo Secullum Academia, não vale para o aluno marcado
+ *    "mensalidade no Secullum": ele é barrado lá, pela conta vencida.
  *
  * O hash da foto é MD5 calculado no banco: as fotos são JPEG de até 400px (compressImage),
  * então o custo é baixo, e evita manter uma coluna "foto alterada em" em toda rota que grava foto.
@@ -253,7 +259,8 @@ async function computePeople(academyId: string): Promise<{ people: TurnstilePers
   for (const s of students) {
     const release = releaseByPerson.get(s.id);
     const price = s.plan_price != null ? parseFloat(s.plan_price) : 0;
-    const tuition: TurnstilePerson['tuition_control'] = settings.secullum ? (s.tuition_control === 'nexdojo' ? 'nexdojo' : 'secullum') : null;
+    const tuition: TurnstilePerson['tuition_control'] = settings.secullum
+      ? (['nexdojo', 'secullum'].includes(s.tuition_control) ? s.tuition_control : 'both') : null;
     const overdue = tuition !== 'secullum'
       && price > 0 && !!s.next_payment_date && addDays(s.next_payment_date, settings.grace_days) < today;
     let status: TurnstilePerson['status'] = 'allowed';
@@ -268,7 +275,8 @@ async function computePeople(academyId: string): Promise<{ people: TurnstilePers
       reason = `Mensalidade vencida em ${formatBR(s.next_payment_date)}`;
     }
     people.push({
-      id: s.id, type: 'student', name: s.name, status, reason, overdue, tuition_control: tuition, access_blocked: !!s.access_blocked,
+      id: s.id, type: 'student', name: s.name, status, reason, overdue, tuition_control: tuition,
+      next_payment_date: tuition === 'secullum' ? (s.next_payment_date ?? null) : null, access_blocked: !!s.access_blocked,
       released_until: release && overdue && !s.access_blocked ? release.until.toISOString() : null,
       release_id: release && overdue && !s.access_blocked ? release.id : null,
       photo_hash: s.photo_hash,
@@ -279,7 +287,7 @@ async function computePeople(academyId: string): Promise<{ people: TurnstilePers
   for (const [type, rows] of [['instructor', instructors], ['staff', staff], ['admin', admins]] as const) {
     for (const r of rows) {
       people.push({
-        id: r.id, type, name: r.name, status: 'allowed', reason: null, overdue: false, tuition_control: null, access_blocked: false,
+        id: r.id, type, name: r.name, status: 'allowed', reason: null, overdue: false, tuition_control: null, next_payment_date: null, access_blocked: false,
         released_until: null, release_id: null, photo_hash: r.photo_hash, photo_problem: photoProblem(r.photo_kind),
         manual_block: null, external_blocks: [],
       });
@@ -849,6 +857,58 @@ router.post('/access-events', requireTurnstile, async (req: Request, res: Respon
       }
     }
     res.json({ received: events.length, inserted, attendances });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /api/turnstile/tuition-mirror — vencimento do aluno com a mensalidade no Secullum Academia.
+// O middleware lê no Secullum o vencimento da conta em aberto mais antiga da ficha ligada ao aluno
+// pelo número da catraca e manda aqui só o que difere do NexDojo. Vale apenas para aluno ativo
+// marcado 'secullum' em academia com a opção ligada: os outros têm o vencimento dado pelo NexDojo
+// e não são tocados, mesmo que o middleware mande (lista velha, troca de marcação no meio do caminho).
+router.post('/tuition-mirror', requireTurnstile, async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  const items = req.body?.items;
+  if (!Array.isArray(items) || items.length > 2000) {
+    res.status(400).json({ error: 'items deve ser uma lista de até 2000 elementos' });
+    return;
+  }
+  const { academyId, username } = req.turnstile!;
+  try {
+    const settings = await loadSettings(academyId);
+    if (!settings.secullum) {
+      res.status(409).json({ error: 'A academia não está com a catraca pelo Secullum Academia', code: 'secullum_disabled' });
+      return;
+    }
+    let updated = 0;
+    let ignored = 0;
+    for (const it of items) {
+      const due = typeof it?.due_date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(it.due_date) ? it.due_date : null;
+      if (typeof it?.student_id !== 'string' || !due || Number.isNaN(Date.parse(`${due}T12:00:00Z`))) { ignored++; continue; }
+      const [rows] = await pool.execute<any[]>(
+        `SELECT id, name, next_payment_date FROM students
+          WHERE id = ? AND academy_id = ? AND status = 'Active' AND tuition_control = 'secullum'`,
+        [it.student_id.slice(0, 36), academyId]
+      );
+      const st = rows[0];
+      if (!st || st.next_payment_date === due) { ignored++; continue; }
+      await pool.execute('UPDATE students SET next_payment_date = ? WHERE id = ? AND academy_id = ?', [due, st.id, academyId]);
+      await logAudit(req, {
+        action: 'student.tuition_mirror',
+        entityType: 'student',
+        entityId: st.id,
+        academyId,
+        userId: null,
+        userEmail: `integração:${username}`,
+        details: {
+          name: st.name, from: st.next_payment_date ?? null, to: due,
+          secullum_person_id: Number.isInteger(it.secullum_person_id) ? it.secullum_person_id : null,
+          open_bills: Number.isInteger(it.open_bills) ? it.open_bills : null,
+        },
+      });
+      updated++;
+    }
+    res.json({ received: items.length, updated, ignored });
   } catch (err) {
     next(err);
   }

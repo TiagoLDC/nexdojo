@@ -373,7 +373,7 @@ router.put('/:id', requireAuth, async (req: Request, res: Response, next: NextFu
       ...(emailChanged ? { email: { type: 'email' as const } } : {}),
       belt:   { enum: BELT_VALUES },
       status: { enum: STATUS_VALUES },
-      tuition_control: { enum: ['secullum', 'nexdojo'] },
+      tuition_control: { enum: ['both', 'secullum', 'nexdojo'] },
     });
     if (errors.length) { res.status(400).json({ error: errors[0] }); return; }
 
@@ -497,8 +497,8 @@ router.put('/:id', requireAuth, async (req: Request, res: Response, next: NextFu
         }
       }
 
-      // Onde a mensalidade é controlada decide quem trava o aluno atrasado na catraca (NexDojo
-      // ou Secullum Academia): a troca fica no audit_log como qualquer mudança de bloqueio.
+      // Onde a mensalidade é controlada decide quem trava o aluno atrasado na catraca (NexDojo,
+      // Secullum Academia ou os dois): a troca fica no audit_log como qualquer mudança de bloqueio.
       if (fields.includes('tuition_control') && req.body.tuition_control !== existing[0].tuition_control) {
         await logAudit(req, {
           action: 'student.tuition_control_change',

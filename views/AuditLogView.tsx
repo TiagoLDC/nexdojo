@@ -64,7 +64,7 @@ const CATEGORIES: Category[] = [
     icon: DoorOpen,
     actions: [
       'turnstile.module_enabled', 'turnstile.module_disabled',
-      'turnstile.secullum_enabled', 'turnstile.secullum_disabled', 'student.tuition_control_change',
+      'turnstile.secullum_enabled', 'turnstile.secullum_disabled', 'student.tuition_control_change', 'student.tuition_mirror',
       'turnstile.manual_block', 'turnstile.manual_unblock', 'turnstile.external_block_detected', 'turnstile.external_block_cleared',
       'turnstile.release_granted', 'turnstile.release_revoked', 'turnstile.photo_captured',
       'turnstile.link_created', 'turnstile.link_removed', 'turnstile.login_failed',
@@ -113,6 +113,7 @@ const ACTION_LABELS: Record<string, string> = {
   'turnstile.secullum_enabled': 'Catraca pelo Secullum Academia ativada',
   'turnstile.secullum_disabled': 'Catraca pelo Secullum Academia desativada',
   'student.tuition_control_change': 'Controle da mensalidade do aluno alterado',
+  'student.tuition_mirror': 'Vencimento copiado do Secullum',
   'turnstile.manual_block': 'Bloqueado manualmente na catraca (NexDojo)',
   'turnstile.manual_unblock': 'Bloqueio manual da catraca retirado',
   'turnstile.external_block_detected': 'Bloqueado externamente pelo sistema da catraca',
@@ -203,8 +204,12 @@ const describeDetails = (entry: AuditLogEntry): string => {
     return `${d.name ?? ''} — ${acao}${d.hasAccount ? '' : ' · sem conta de acesso'}`.trim();
   }
   if (entry.action === 'student.tuition_control_change') {
-    const onde = (v: unknown) => (v === 'nexdojo' ? 'NexDojo' : v === 'secullum' ? 'Secullum' : String(v ?? '?'));
+    const onde = (v: unknown) => (v === 'nexdojo' ? 'NexDojo' : v === 'secullum' ? 'Secullum' : v === 'both' ? 'NexDojo e Secullum' : String(v ?? '?'));
     return `${d.name ?? ''} — mensalidade de ${onde(d.from)} para ${onde(d.to)}`.trim();
+  }
+  if (entry.action === 'student.tuition_mirror') {
+    const br = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v.split('-').reverse().join('/') : 'sem data');
+    return `${d.name ?? ''} — vencimento de ${br(d.from)} para ${br(d.to)} (conta em aberto no Secullum)`.trim();
   }
   if (entry.action === 'instructor.permission_change') {
     const label = d.permission === 'canViewStudents' ? 'Visualizar alunos' : String(d.permission ?? '');

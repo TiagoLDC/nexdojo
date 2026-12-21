@@ -467,9 +467,11 @@ const TurnstileView: React.FC<{ academy: Academy; user: User }> = ({ academy }) 
                       {p.tuitionControl && (
                         <span title={p.tuitionControl === 'secullum'
                           ? 'Mensalidade controlada no Secullum Academia: quem barra o atrasado é o Secullum'
+                          : p.tuitionControl === 'both'
+                          ? 'Mensalidade controlada nos dois: o NexDojo trava pelo vencimento e o Secullum pela conta vencida'
                           : 'Mensalidade controlada no NexDojo: o NexDojo trava na catraca pelo vencimento'}
                           className="px-1.5 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
-                          Mensalidade: {p.tuitionControl === 'secullum' ? 'Secullum' : 'NexDojo'}
+                          Mensalidade: {p.tuitionControl === 'secullum' ? 'Secullum' : p.tuitionControl === 'both' ? 'NexDojo e Secullum' : 'NexDojo'}
                         </span>
                       )}
                       {p.devices.map((d) => (
