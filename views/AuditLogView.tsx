@@ -69,6 +69,7 @@ const CATEGORIES: Category[] = [
       'turnstile.release_granted', 'turnstile.release_revoked', 'turnstile.photo_captured',
       'turnstile.link_created', 'turnstile.link_removed', 'turnstile.login_failed',
       'turnstile.credential_created', 'turnstile.credential_updated', 'turnstile.credential_deleted', 'turnstile.settings_changed',
+      'turnstile.diagnostic_sent',
     ],
   },
 ];
@@ -128,6 +129,7 @@ const ACTION_LABELS: Record<string, string> = {
   'turnstile.credential_updated': 'Credencial da catraca alterada',
   'turnstile.credential_deleted': 'Credencial da catraca excluída',
   'turnstile.settings_changed': 'Regras da catraca alteradas',
+  'turnstile.diagnostic_sent': 'Diagnóstico da catraca enviado ao suporte',
 };
 
 const FAILURE_REASONS: Record<string, string> = {

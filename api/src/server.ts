@@ -302,6 +302,25 @@ async function applySchemaPatches() {
       FOREIGN KEY (academy_id) REFERENCES academies(id) ON DELETE CASCADE
     )
   `);
+  // Diagnóstico mandado pelo botão "Enviar diagnóstico" do middleware: o pacote da Conferência
+  // (NexDojo x catraca x Secullum), pessoas, estado e logs, em JSON gzip, para o suporte analisar
+  // sem depender de print ou de acesso remoto ao PC da academia. Ficam só os 10 últimos por academia.
+  // Nunca tem senha: o middleware monta o pacote pela mesma API local que nunca as devolve.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS turnstile_diagnostics (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      academy_id VARCHAR(36) NOT NULL,
+      credential_username VARCHAR(100) NULL,
+      app_version VARCHAR(20) NULL,
+      machine VARCHAR(100) NULL,
+      note VARCHAR(500) NULL,
+      size_bytes INT NOT NULL COMMENT 'tamanho do gzip',
+      content MEDIUMBLOB NOT NULL COMMENT 'JSON em gzip',
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      INDEX idx_turnstile_diag_academy (academy_id, id),
+      FOREIGN KEY (academy_id) REFERENCES academies(id) ON DELETE CASCADE
+    )
+  `);
   // Bloqueio de catraca que não é mensalidade. source 'nexdojo' = bloqueio manual pela página
   // Catraca; source 'catraca' = a pessoa foi travada no próprio app/tela da catraca, e o middleware
   // espelha aqui (some sozinho quando destravarem lá). removed_at preenchido = histórico.

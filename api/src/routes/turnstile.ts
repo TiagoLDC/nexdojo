@@ -2,6 +2,7 @@ import { Router, Request, Response, NextFunction } from 'express';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
+import zlib from 'zlib';
 import rateLimit from 'express-rate-limit';
 import pool from '../db';
 import { requireAuth } from '../middleware/auth';
@@ -909,6 +910,57 @@ router.post('/tuition-mirror', requireTurnstile, async (req: Request, res: Respo
       updated++;
     }
     res.json({ received: items.length, updated, ignored });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /api/turnstile/diagnostics — pacote de diagnóstico do botão "Enviar diagnóstico" do
+// middleware: { content: JSON em gzip, base64; app_version; machine; note }. Guarda os 10 últimos
+// por academia (tabela turnstile_diagnostics) para o suporte ler direto no banco.
+const DIAG_MAX_GZIP = 7 * 1024 * 1024;
+const DIAG_MANTER = 10;
+router.post('/diagnostics', requireTurnstile, async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  const b = req.body ?? {};
+  const texto = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
+  const gz = typeof b.content === 'string' ? Buffer.from(b.content, 'base64') : Buffer.alloc(0);
+  if (gz.length < 20 || gz[0] !== 0x1f || gz[1] !== 0x8b) {
+    res.status(400).json({ error: 'content deve ser um JSON em gzip, codificado em base64' });
+    return;
+  }
+  if (gz.length > DIAG_MAX_GZIP) {
+    res.status(413).json({ error: `Diagnóstico grande demais (${Math.round(gz.length / 1024)} KB, limite ${DIAG_MAX_GZIP / 1024} KB)` });
+    return;
+  }
+  try {
+    JSON.parse(zlib.gunzipSync(gz, { maxOutputLength: 200 * 1024 * 1024 }).toString('utf8'));
+  } catch {
+    res.status(400).json({ error: 'content não é um JSON em gzip válido' });
+    return;
+  }
+  const { academyId, username } = req.turnstile!;
+  try {
+    const [r] = await pool.execute<any>(
+      `INSERT INTO turnstile_diagnostics (academy_id, credential_username, app_version, machine, note, size_bytes, content)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [academyId, username, texto(b.app_version, 20), texto(b.machine, 100), texto(b.note, 500), gz.length, gz]
+    );
+    const id = r.insertId as number;
+    await pool.execute(
+      `DELETE FROM turnstile_diagnostics WHERE academy_id = ? AND id NOT IN (
+         SELECT id FROM (SELECT id FROM turnstile_diagnostics WHERE academy_id = ? ORDER BY id DESC LIMIT ${DIAG_MANTER}) t)`,
+      [academyId, academyId]
+    );
+    await logAudit(req, {
+      action: 'turnstile.diagnostic_sent',
+      entityType: 'turnstile_diagnostic',
+      entityId: String(id),
+      academyId,
+      userId: null,
+      userEmail: `integração:${username}`,
+      details: { size_bytes: gz.length, app_version: texto(b.app_version, 20), machine: texto(b.machine, 100), note: texto(b.note, 500) },
+    });
+    res.status(201).json({ id, size_bytes: gz.length });
   } catch (err) {
     next(err);
   }
