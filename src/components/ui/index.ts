@@ -15,6 +15,8 @@ export { Card } from './Card';
 
 export { Modal } from './Modal';
 
+export { MandatoryNoticeModal } from './MandatoryNoticeModal';
+
 export { Toast } from './Toast';
 
 export { Table } from './Table';

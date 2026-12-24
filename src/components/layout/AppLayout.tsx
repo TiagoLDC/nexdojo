@@ -11,6 +11,7 @@ import { MobileHeader } from './MobileHeader';
 import { MobileDock } from './MobileDock';
 import { MobileMenu } from './MobileMenu';
 import { TurnstileAlertBanner } from './TurnstileAlertBanner';
+import { SuggestionNoticeGate } from './SuggestionNoticeGate';
 
 interface AppLayoutProps {
   children: React.ReactNode;
@@ -93,7 +94,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
           ].join(' ')}
         >
           <div className="bg-amber-400 text-amber-950 text-[8px] font-black uppercase tracking-widest px-3 py-px rounded-b-lg select-none shadow-sm">
-            VERSÃO QAS 23/12/2026 08:46:44
+            VERSÃO QAS 24/12/2026 14:42:39
           </div>
         </div>
       )}
@@ -145,6 +146,9 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
 
       {/* Mobile slide-up menu */}
       <MobileMenu />
+
+      {/* Avisos obrigatórios de sugestões */}
+      <SuggestionNoticeGate />
 
       {/* Global toast */}
       <Toast />

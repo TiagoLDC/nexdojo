@@ -94,6 +94,37 @@ export interface PendingAnnouncement {
   createdByName?: string;
 }
 
+// ── Sugestões (dono da academia → superusuários) ────────────────────────────
+
+/** Accepted = em desenvolvimento; Done = em produção */
+export type SuggestionStatus = 'Pending' | 'Accepted' | 'Done' | 'Rejected';
+
+export interface Suggestion {
+  id: string;
+  academyId: string;
+  academyName: string;
+  title: string;
+  content: string;
+  status: SuggestionStatus;
+  createdAt: string;
+  createdByName?: string | null;
+  acceptedAt?: string | null;
+  completedAt?: string | null;
+  rejectedAt?: string | null;
+  rejectReason?: string | null;
+}
+
+// Aviso obrigatório ainda não lido pelo usuário logado
+export interface SuggestionNotice {
+  id: string;
+  type: 'created' | 'accepted' | 'done';
+  title: string;
+  content: string;
+  academyName: string;
+  createdByName?: string | null;
+  createdAt: string;
+}
+
 // ── Justificativa de falta ──────────────────────────────────────────────────
 
 export type AbsenceJustificationStatus = 'Pending' | 'Approved' | 'Rejected';

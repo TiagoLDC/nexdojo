@@ -162,6 +162,45 @@ async function applySchemaPatches() {
     )
   `);
 
+  // Sugestões de mudança enviadas pelo dono da academia (routes/suggestions.ts). Os avisos têm uma
+  // linha por destinatário, criada no momento do evento: cada superusuário confirma o seu.
+  // utf8mb4 nos textos: o padrão do banco é utf8mb3, que recusa emoji.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS suggestions (
+      id VARCHAR(36) PRIMARY KEY,
+      academy_id VARCHAR(36) NOT NULL,
+      title VARCHAR(255) CHARACTER SET utf8mb4 NOT NULL,
+      content TEXT CHARACTER SET utf8mb4 NOT NULL,
+      status ENUM('Pending','Accepted','Done','Rejected') NOT NULL DEFAULT 'Pending' COMMENT 'Accepted = em desenvolvimento; Done = em produção',
+      created_by VARCHAR(36) NULL,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      accepted_by VARCHAR(36) NULL,
+      accepted_at TIMESTAMP NULL,
+      completed_by VARCHAR(36) NULL,
+      completed_at TIMESTAMP NULL,
+      rejected_by VARCHAR(36) NULL,
+      rejected_at TIMESTAMP NULL,
+      reject_reason VARCHAR(500) CHARACTER SET utf8mb4 NULL,
+      INDEX idx_suggestion_status (status, created_at),
+      FOREIGN KEY (academy_id) REFERENCES academies(id) ON DELETE CASCADE,
+      FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
+    )
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS suggestion_notices (
+      id VARCHAR(36) PRIMARY KEY,
+      suggestion_id VARCHAR(36) NOT NULL,
+      user_id VARCHAR(36) NOT NULL COMMENT 'Destinatário do aviso',
+      type ENUM('created','accepted','done') NOT NULL,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      read_at TIMESTAMP NULL,
+      UNIQUE KEY uniq_suggestion_notice (suggestion_id, user_id, type),
+      INDEX idx_suggestion_notice_user (user_id, read_at),
+      FOREIGN KEY (suggestion_id) REFERENCES suggestions(id) ON DELETE CASCADE,
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    )
+  `);
+
   // Justificativa de falta enviada pelo aluno (ou pelo responsável do dependente) e analisada
   // pelo professor/admin. Aceita, gera a presença daquele dia em attendance_records — o id fica
   // em attendance_record_id para que uma reversão da aprovação desfaça também os contadores.

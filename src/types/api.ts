@@ -56,6 +56,13 @@ export interface CreateAnnouncementDTO {
   beltRankIds?: string[];
 }
 
+// ── Suggestion DTOs ───────────────────────────────────────────────────────
+
+export interface CreateSuggestionDTO {
+  title: string;
+  content: string;
+}
+
 // ── Absence Justification DTOs ────────────────────────────────────────────
 
 export interface CreateAbsenceJustificationDTO {

@@ -80,7 +80,7 @@ import {
 } from 'recharts';
 import { BeltBadge } from '../components/BeltBadge';
 import { getBeltClassName } from '../constants';
-import { DateSelectInput, ConfirmDialog, Spinner, Modal, Button, WhatsAppIcon } from '@/components/ui';
+import { DateSelectInput, ConfirmDialog, Spinner, MandatoryNoticeModal, WhatsAppIcon } from '@/components/ui';
 import { QRCodeSVG } from 'qrcode.react';
 import { useProfileStore, getActiveProfile } from '@/stores/profileStore';
 
@@ -3223,39 +3223,19 @@ const PendingAnnouncementsModal: React.FC<{
 }> = ({ pendingAnnouncements, isConfirming, onConfirm }) => {
   if (pendingAnnouncements.length === 0) return null;
 
+  const remaining = pendingAnnouncements.length - 1;
+
   return (
-    <Modal
-      open
-      onClose={() => {}}
-      closeOnBackdrop={false}
-      closeOnEsc={false}
-      size="md"
-      footer={
-        <Button onClick={onConfirm} loading={isConfirming} className="w-full sm:w-auto">
-          Confirmar Leitura
-        </Button>
-      }
-    >
-      <div className="flex items-start gap-3 mb-3">
-        <div className="bg-gradient-to-br from-indigo-600 to-indigo-700 p-2.5 rounded-2xl text-white shadow-lg shadow-indigo-600/20 shrink-0">
-          <Megaphone size={20} />
-        </div>
-        <div className="min-w-0">
-          <p className="text-[9px] font-black text-indigo-500 uppercase tracking-[0.2em] leading-none mb-1">Comunicado</p>
-          <h2 className="text-lg font-black text-slate-800 dark:text-white tracking-tight leading-snug">
-            {pendingAnnouncements[0].title}
-          </h2>
-        </div>
-      </div>
-      <p className="text-sm text-slate-600 dark:text-slate-300 whitespace-pre-wrap break-words leading-relaxed">
-        {pendingAnnouncements[0].content}
-      </p>
-      {pendingAnnouncements.length > 1 && (
-        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-4">
-          +{pendingAnnouncements.length - 1} comunicado{pendingAnnouncements.length - 1 > 1 ? 's' : ''} aguardando confirmação
-        </p>
-      )}
-    </Modal>
+    <MandatoryNoticeModal
+      label="Comunicado"
+      title={pendingAnnouncements[0].title}
+      content={pendingAnnouncements[0].content}
+      icon={<Megaphone size={20} />}
+      confirmLabel="Confirmar Leitura"
+      remainingText={remaining > 0 ? `+${remaining} comunicado${remaining > 1 ? 's' : ''} aguardando confirmação` : undefined}
+      isConfirming={isConfirming}
+      onConfirm={onConfirm}
+    />
   );
 };
 

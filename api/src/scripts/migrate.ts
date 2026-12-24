@@ -6,6 +6,8 @@ dotenv.config({ path: `${__dirname}/../../.env` });
 const DDL_STATEMENTS = [
   // Limpar banco
   'SET FOREIGN_KEY_CHECKS = 0',
+  'DROP TABLE IF EXISTS suggestion_notices',
+  'DROP TABLE IF EXISTS suggestions',
   'DROP TABLE IF EXISTS announcement_reads',
   'DROP TABLE IF EXISTS announcement_belt_ranks',
   'DROP TABLE IF EXISTS announcements',
@@ -536,6 +538,41 @@ const DDL_STATEMENTS = [
     FOREIGN KEY (announcement_id) REFERENCES announcements(id) ON DELETE CASCADE,
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
     UNIQUE KEY uniq_announcement_user (announcement_id, user_id)
+  )`,
+
+  // Sugestões de mudança enviadas pelo dono da academia aos superusuários
+  `CREATE TABLE suggestions (
+    id VARCHAR(36) PRIMARY KEY,
+    academy_id VARCHAR(36) NOT NULL,
+    title VARCHAR(255) CHARACTER SET utf8mb4 NOT NULL,
+    content TEXT CHARACTER SET utf8mb4 NOT NULL,
+    status ENUM('Pending','Accepted','Done','Rejected') NOT NULL DEFAULT 'Pending' COMMENT 'Accepted = em desenvolvimento; Done = em produção',
+    created_by VARCHAR(36) NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    accepted_by VARCHAR(36) NULL,
+    accepted_at TIMESTAMP NULL,
+    completed_by VARCHAR(36) NULL,
+    completed_at TIMESTAMP NULL,
+    rejected_by VARCHAR(36) NULL,
+    rejected_at TIMESTAMP NULL,
+    reject_reason VARCHAR(500) CHARACTER SET utf8mb4 NULL,
+    INDEX idx_suggestion_status (status, created_at),
+    FOREIGN KEY (academy_id) REFERENCES academies(id) ON DELETE CASCADE,
+    FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
+  )`,
+
+  // Avisos obrigatórios das sugestões — uma linha por destinatário, lida quando read_at é preenchido
+  `CREATE TABLE suggestion_notices (
+    id VARCHAR(36) PRIMARY KEY,
+    suggestion_id VARCHAR(36) NOT NULL,
+    user_id VARCHAR(36) NOT NULL COMMENT 'Destinatário do aviso',
+    type ENUM('created','accepted','done') NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    read_at TIMESTAMP NULL,
+    UNIQUE KEY uniq_suggestion_notice (suggestion_id, user_id, type),
+    INDEX idx_suggestion_notice_user (user_id, read_at),
+    FOREIGN KEY (suggestion_id) REFERENCES suggestions(id) ON DELETE CASCADE,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
   )`,
 ];
 
