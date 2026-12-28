@@ -97,6 +97,7 @@ ss -tlnp 2>/dev/null | grep -E ':30[0-9]{2}'
 | **3005** | nexdojo-frontend PRD |
 | **3006** | tnaocr-app |
 | **3007** | nexdojo-api PRD (network_mode: host) |
+| **3012** | louvorhub-site (site institucional, louvorhub.com.br, conta `louvorhub`) |
 | **21, 22022** | FTP, SSH |
 | **25, 26, 587** | SMTP |
 | **53** | DNS |
@@ -105,7 +106,7 @@ ss -tlnp 2>/dev/null | grep -E ':30[0-9]{2}'
 | **2077–2096** | cPanel/WHM |
 | **3306** | MySQL |
 
-**Regra:** Para novos projetos, usar portas a partir de **3008** em diante. Sempre verificar com `ss -tlnp` antes de escolher.
+**Regra:** A lista geral de portas de todos os projetos fica em `C:\Users\Tiago Castro\.claude\SERVIDOR_PORTAS.md`: consultar antes de escolher e atualizar ao ocupar uma porta. Para novos projetos, usar portas a partir de **3013** em diante. Sempre verificar com `ss -tlnp` antes de escolher.
 
 ---
 
