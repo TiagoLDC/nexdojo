@@ -23,6 +23,8 @@ import absenceJustificationsRouter from './absenceJustifications';
 import auditLogRouter from './auditLog';
 import clientErrorsRouter from './clientErrors';
 import turnstileRouter from './turnstile';
+import billingRouter from './billing';
+import asaasWebhookRouter from './asaasWebhook';
 
 const router = Router();
 
@@ -54,5 +56,7 @@ router.use('/absence-justifications', absenceJustificationsRouter);
 router.use('/audit-log', auditLogRouter);
 router.use('/client-errors', clientErrorsRouter);
 router.use('/turnstile', turnstileRouter);
+router.use('/billing', billingRouter);
+router.use('/asaas', asaasWebhookRouter);
 
 export default router;

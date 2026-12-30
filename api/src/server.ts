@@ -6,6 +6,7 @@ import router from './routes/index';
 import { errorHandler } from './middleware/errorHandler';
 import { requestLogger } from './middleware/requestLogger';
 import { startAutoInactivation } from './utils/autoInactivate';
+import { startBillingReconciliation } from './utils/nexdojoBilling';
 
 dotenv.config();
 
@@ -87,6 +88,10 @@ async function applySchemaPatches() {
     // Marca quem foi inativado PELA ROTINA (e não pelo admin): só esse volta a Ativo sozinho ao
     // registrar o pagamento. Qualquer troca de status feita por alguém apaga a marca.
     `ALTER TABLE students ADD COLUMN auto_inactivated_at DATETIME NULL COMMENT 'UTC - inativado pela rotina de mensalidade vencida; NULL = nao' AFTER auto_inactivate_exempt_due`,
+    // Periodicidade de pagamento do plano: o preço vale por esse número de meses, e registrar o
+    // pagamento avança o vencimento nessa medida (utils/registerTuition.ts). Default 1 = mensal, que
+    // é como todo plano funcionava até aqui; nenhum plano muda até o admin escolher outra.
+    `ALTER TABLE academy_plans ADD COLUMN billing_cycle_months INT NOT NULL DEFAULT 1 COMMENT 'Meses cobertos por cada pagamento do plano: 1, 2, 3, 6 ou 12' AFTER duration_months`,
   ];
   for (const sql of patches) {
     try {
@@ -397,6 +402,69 @@ async function applySchemaPatches() {
       FOREIGN KEY (academy_id) REFERENCES academies(id) ON DELETE CASCADE
     )
   `);
+
+  // Assinatura do NexDojo paga pela academia, na conta Asaas do NexDojo (utils/nexdojoBilling.ts).
+  // asaas_env na chave: os ids do sandbox não existem na produção e vice-versa, e o QAS recebe
+  // cópia do banco do PRD.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS nexdojo_subscriptions (
+      academy_id VARCHAR(36) NOT NULL,
+      asaas_env VARCHAR(10) NOT NULL COMMENT 'sandbox ou production',
+      asaas_customer_id VARCHAR(50) NULL,
+      asaas_subscription_id VARCHAR(50) NULL,
+      cpf_cnpj VARCHAR(14) NOT NULL,
+      billing_name VARCHAR(255) CHARACTER SET utf8mb4 NOT NULL,
+      billing_email VARCHAR(255) NOT NULL,
+      value DECIMAL(10,2) NOT NULL,
+      cycle VARCHAR(20) NOT NULL COMMENT 'Ciclo do Asaas: MONTHLY, QUARTERLY...',
+      billing_type VARCHAR(20) NOT NULL COMMENT 'CREDIT_CARD, UNDEFINED, PIX ou BOLETO',
+      description VARCHAR(255) CHARACTER SET utf8mb4 NULL,
+      status ENUM('Active','Canceled') NOT NULL DEFAULT 'Active',
+      created_by VARCHAR(36) NULL,
+      updated_by VARCHAR(36) NULL,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      canceled_at DATETIME NULL,
+      PRIMARY KEY (academy_id, asaas_env),
+      INDEX idx_nexdojo_sub_asaas (asaas_env, asaas_subscription_id),
+      FOREIGN KEY (academy_id) REFERENCES academies(id) ON DELETE CASCADE
+    )
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS nexdojo_invoices (
+      asaas_payment_id VARCHAR(50) PRIMARY KEY,
+      academy_id VARCHAR(36) NOT NULL,
+      asaas_env VARCHAR(10) NOT NULL,
+      asaas_subscription_id VARCHAR(50) NULL,
+      value DECIMAL(10,2) NOT NULL,
+      net_value DECIMAL(10,2) NULL COMMENT 'Valor liquido, depois da taxa do Asaas',
+      due_date DATE NOT NULL,
+      billing_type VARCHAR(20) NULL,
+      status VARCHAR(40) NOT NULL COMMENT 'Situacao do Asaas (PENDING, CONFIRMED, RECEIVED, OVERDUE...) ou DELETED',
+      invoice_url VARCHAR(500) NULL,
+      payment_date DATE NULL,
+      license_applied_at DATETIME NULL COMMENT 'Quando o pagamento estendeu a licenca; preenchido = nao estende de novo',
+      license_until DATE NULL,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      INDEX idx_nexdojo_inv_academy (academy_id, asaas_env, due_date),
+      FOREIGN KEY (academy_id) REFERENCES academies(id) ON DELETE CASCADE
+    )
+  `);
+  // Sem o corpo do aviso: ele traz dados do cliente e do cartão, que não precisam ficar aqui.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS asaas_webhook_events (
+      id VARCHAR(100) PRIMARY KEY COMMENT 'id do evento no Asaas',
+      asaas_env VARCHAR(10) NOT NULL,
+      event VARCHAR(60) NOT NULL,
+      payment_id VARCHAR(50) NULL,
+      received_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      processed_at DATETIME NULL,
+      handled TINYINT(1) NOT NULL DEFAULT 0 COMMENT '0 = evento de cobranca que nao e de assinatura do NexDojo',
+      error VARCHAR(500) NULL,
+      INDEX idx_asaas_event_received (received_at)
+    )
+  `);
 }
 
 async function start() {
@@ -417,6 +485,8 @@ async function start() {
 
   // Rodada de hora em hora; a primeira 1 min após o boot.
   startAutoInactivation();
+  // Conferência da assinatura do NexDojo com o Asaas, de 6 em 6 horas (só se ASAAS_API_KEY existir).
+  startBillingReconciliation();
 }
 
 start();

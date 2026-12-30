@@ -2,7 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Academy, User, Student, Instructor, Staff, AcademyPlan, Language } from '../types';
-import { Settings, Bell, Shield, LogOut, ChevronRight, User as UserIcon, Palette, MapPin, Moon, Sun, X, CreditCard, Wallet, Loader2, Save, CheckCircle2, Crown, Zap, Star as StarIcon, Award, Trophy, Book, Users, Plus, Trash2, Globe, AlertTriangle, Smartphone, Check, Briefcase, Clock, ToggleLeft, ToggleRight, Copy, QrCode, Printer, DoorOpen, Database } from 'lucide-react';
+import { Settings, Bell, Shield, LogOut, ChevronRight, User as UserIcon, Palette, MapPin, Moon, Sun, X, CreditCard, Wallet, Loader2, Save, Crown, Zap, Award, Trophy, Book, Users, Plus, Trash2, Globe, AlertTriangle, Smartphone, Check, Briefcase, Clock, ToggleLeft, ToggleRight, Copy, QrCode, Printer, DoorOpen, Database } from 'lucide-react';
 import { fetchAddressByCep, maskCEP, maskPhone } from '../services/cep';
 import { PrivacyValue } from '../components/PrivacyValue';
 import { studentService } from '@/features/students/services/studentService';
@@ -15,6 +15,8 @@ import type { Sport, BeltRank, AcademyBeltSetting } from '@/types';
 import { useTranslation } from '../services/LanguageContext';
 import { DateSelectInput, ConfirmDialog } from '@/components/ui';
 import { QRCodeSVG } from 'qrcode.react';
+import { BILLING_CYCLES, billingCycleOf } from '@/utils/paymentUtils';
+import { NexdojoSubscriptionSection } from '@/features/billing/NexdojoSubscriptionSection';
 
 /**
  * Função para redimensionar e comprimir imagem Base64
@@ -105,12 +107,10 @@ const SettingsView: React.FC<SettingsViewProps> = ({
   const [editQrAutoMode, setEditQrAutoMode] = useState(false);
   const [isSavingQrCode, setIsSavingQrCode] = useState(false);
   const [isEditingProfile, setIsEditingProfile] = React.useState(false);
-  const [isEditingPlans, setIsEditingPlans] = useState(false);
   const [isManagingAcademyPlans, setIsManagingAcademyPlans] = useState(false);
   const [isManagingAdditionalUsers, setIsManagingAdditionalUsers] = useState(false);
   const [isAddingAcademyPlan, setIsAddingAcademyPlan] = useState(false);
   const [editingPlan, setEditingPlan] = useState<Partial<AcademyPlan> | null>(null);
-  const [isCheckingOut, setIsCheckingOut] = useState<string | null>(null);
   const [additionalUsers, setAdditionalUsers] = useState<{ instructors: Instructor[]; staff: Staff[] }>({ instructors: [], staff: [] });
 
   // Planos de aula — gerenciados pelo novo endpoint /api/plans
@@ -118,7 +118,6 @@ const SettingsView: React.FC<SettingsViewProps> = ({
   const [isLoadingPlans, setIsLoadingPlans] = useState(false);
   const [isSavingPlan, setIsSavingPlan] = useState(false);
   const [availableInstructors, setAvailableInstructors] = useState<Instructor[]>([]);
-  const [showPlanNotification, setShowPlanNotification] = useState(false);
   const [isSavingAcademy, setIsSavingAcademy] = useState(false);
   const [editAcademy, setEditAcademy] = React.useState<Academy>(academy);
 
@@ -995,31 +994,8 @@ const SettingsView: React.FC<SettingsViewProps> = ({
         </section>
       )}
 
-      {(user.role === 'admin' || user.role === 'superuser') && academy.currentPlan !== 'VIP' && (
-        <section className="space-y-4">
-          <h2 className="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest px-4">{t.mySubscription}</h2>
-          <div className="bg-indigo-600 rounded-[32px] p-6 text-white shadow-xl shadow-indigo-600/20 relative overflow-hidden group">
-            <div className="absolute top-0 right-0 p-6 opacity-10 group-hover:scale-110 transition-transform">
-              <Crown size={80} />
-            </div>
-            <div className="relative z-10">
-              <div className="flex items-center gap-3 mb-4">
-                <div className="bg-white/20 p-2 rounded-xl">
-                  <Zap size={20} />
-                </div>
-                <span className="text-[10px] font-black uppercase tracking-widest">{t.mySubscription}: {academy.currentPlan || 'Free'}</span>
-              </div>
-              <h3 className="text-2xl font-black italic uppercase tracking-tighter mb-2 italic">Power on Mat</h3>
-              <p className="text-xs text-indigo-100 font-medium mb-6 max-w-[200px]">Unlock all features and scale your academy professionally.</p>
-              <button 
-                onClick={() => setIsEditingPlans(true)}
-                className="bg-white dark:bg-slate-800 text-indigo-600 px-6 py-3 rounded-2xl text-[10px] font-black uppercase tracking-widest hover:bg-slate-50 dark:hover:bg-slate-900/50 transition-all active:scale-95"
-              >
-                {t.viewPlans}
-              </button>
-            </div>
-          </div>
-        </section>
+      {(user.role === 'admin' || user.role === 'superuser') && (
+        <NexdojoSubscriptionSection academyId={academy.id} isSuperuser={user.role === 'superuser'} />
       )}
 
       {(user.role === 'admin' || user.role === 'superuser') && (
@@ -1424,6 +1400,7 @@ const SettingsView: React.FC<SettingsViewProps> = ({
                     setEditingPlan({
                       name: '',
                       durationMonths: 1,
+                      billingCycleMonths: 1,
                       classesPerWeek: 3,
                       price: 0,
                       category: 'Adultos',
@@ -1496,6 +1473,7 @@ const SettingsView: React.FC<SettingsViewProps> = ({
                         <div className="flex items-center justify-between pt-1 border-t border-slate-100 dark:border-slate-700">
                           <span className="text-lg font-black text-indigo-600 dark:text-indigo-400 italic">
                             R$ {plan.price.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                            <span className="text-[10px] font-bold text-slate-400 not-italic"> / {billingCycleOf(plan.billingCycleMonths).per}</span>
                           </span>
                           <div className="flex gap-1.5">
                             <button
@@ -1572,10 +1550,28 @@ const SettingsView: React.FC<SettingsViewProps> = ({
                 />
               </div>
 
-              {/* Mensalidade + Duração */}
+              {/* Periodicidade + Valor + Duração. CAMPOS OBRIGATÓRIOS do plano: name, price,
+                  billingCycleMonths, durationMonths — o savePlan envia o editingPlan inteiro. */}
+              <div>
+                <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Periodicidade de pagamento *</label>
+                <select
+                  value={editingPlan.billingCycleMonths ?? 1}
+                  onChange={(e) => setEditingPlan({ ...editingPlan, billingCycleMonths: parseInt(e.target.value) || 1 })}
+                  className="w-full bg-slate-50 dark:bg-slate-800 border-none rounded-2xl px-5 py-4 text-sm font-bold text-slate-800 dark:text-white outline-none focus:ring-2 focus:ring-indigo-500 transition-all appearance-none"
+                >
+                  {BILLING_CYCLES.map(c => (
+                    <option key={c.months} value={c.months}>
+                      {c.label}{c.months > 1 ? ` (cada pagamento cobre ${c.months} meses)` : ''}
+                    </option>
+                  ))}
+                </select>
+                <p className="text-[10px] text-slate-400 font-bold mt-1.5">
+                  O valor abaixo é cobrado a cada {billingCycleOf(editingPlan.billingCycleMonths).per}, e ao registrar o pagamento o vencimento avança {billingCycleOf(editingPlan.billingCycleMonths).months === 1 ? '1 mês' : `${billingCycleOf(editingPlan.billingCycleMonths).months} meses`}.
+                </p>
+              </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Mensalidade (R$) *</label>
+                  <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Valor por {billingCycleOf(editingPlan.billingCycleMonths).per} (R$) *</label>
                   <input
                     type="number"
                     min="0"
@@ -2596,140 +2592,6 @@ const SettingsView: React.FC<SettingsViewProps> = ({
         </section>
       )}
 
-      {/* Modal Planos */}
-      {isEditingPlans && (
-        <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-md z-[250] flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-slate-900 w-full max-w-4xl rounded-[32px] md:rounded-[40px] p-4 md:p-10 animate-in zoom-in duration-300 shadow-2xl border border-slate-100 dark:border-slate-800 max-h-[95vh] overflow-y-auto custom-scrollbar">
-            <div className="flex items-center justify-between mb-8">
-              <div>
-                <h2 className="text-2xl font-black text-slate-800 dark:text-white tracking-tight uppercase italic flex items-center gap-3">
-                  <Crown className="text-amber-500" />
-                  Planos de Assinatura
-                </h2>
-                <p className="text-xs font-bold text-slate-400 uppercase tracking-widest mt-1">Escolha o nível ideal para sua evolução</p>
-              </div>
-              <button onClick={() => setIsEditingPlans(false)} className="p-3 bg-slate-100 dark:bg-slate-800 rounded-full text-slate-400 hover:text-red-500 transition-colors">
-                <X size={24} />
-              </button>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-10">
-              {/* Plano Silver */}
-              <div className="bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-[32px] p-8 flex flex-col transition-all hover:shadow-xl hover:-translate-y-2 group">
-                <div className="text-slate-400 mb-4 group-hover:scale-110 transition-transform"><Trophy size={40} /></div>
-                <h3 className="text-xl font-black uppercase italic mb-2 dark:text-white">Silver</h3>
-                <div className="flex items-baseline gap-1 mb-6">
-                  <span className="text-sm font-bold text-slate-400 font-mono">R$</span>
-                  <span className="text-4xl font-black text-slate-800 dark:text-white leading-none">49</span>
-                  <span className="text-sm font-bold text-slate-400 font-mono">,90/mês</span>
-                </div>
-                <ul className="space-y-4 mb-8 flex-1">
-                  <PlanFeature text="Gestão Básica" />
-                  <PlanFeature text="Alunos Ilimitados" />
-                  <PlanFeature text="Chamada Digital" />
-                  <PlanFeature text="Mural de Avisos" />
-                  <PlanFeature text="Quimonos (Estoque)" />
-                  <PlanFeature text="Suporte por E-mail" inactive />
-                </ul>
-                <button 
-                  onClick={() => setIsCheckingOut('Silver')}
-                  className="w-full py-4 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-white rounded-2xl text-[10px] font-black uppercase tracking-widest hover:bg-slate-200 dark:hover:bg-slate-700 transition-all active:scale-95"
-                >
-                  Selecionar Prata
-                </button>
-              </div>
-
-              {/* Plano Gold */}
-              <div className="bg-white dark:bg-slate-900 border-2 border-indigo-600 rounded-[32px] p-8 flex flex-col transition-all hover:shadow-2xl hover:-translate-y-2 relative group scale-105 shadow-2xl shadow-indigo-600/10">
-                <div className="absolute top-0 right-10 transform -translate-y-1/2 bg-indigo-600 text-white px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest italic animate-bounce">Mais Popular</div>
-                <div className="text-amber-500 mb-4 group-hover:scale-110 transition-transform"><StarIcon size={40} fill="currentColor" /></div>
-                <h3 className="text-xl font-black uppercase italic mb-2 dark:text-white">Gold</h3>
-                <div className="flex items-baseline gap-1 mb-6">
-                  <span className="text-sm font-bold text-slate-400 font-mono">R$</span>
-                  <span className="text-4xl font-black text-indigo-600 leading-none">99</span>
-                  <span className="text-sm font-bold text-slate-400 font-mono">,90/mês</span>
-                </div>
-                <ul className="space-y-4 mb-8 flex-1">
-                  <PlanFeature text="Tudo do Silver" highlight />
-                  <PlanFeature text="Financeiro Completo" />
-                  <PlanFeature text="Relatórios Avançados" />
-                  <PlanFeature text="Análise de Dados" />
-                  <PlanFeature text="QR Code Payment" />
-                  <PlanFeature text="Suporte WhatsApp" />
-                </ul>
-                <button 
-                  onClick={() => setIsCheckingOut('Gold')}
-                  className="w-full py-4 bg-indigo-600 text-white rounded-2xl text-[10px] font-black uppercase tracking-widest hover:bg-indigo-700 transition-all active:scale-95 shadow-xl shadow-indigo-600/30"
-                >
-                  Assinar Ouro
-                </button>
-              </div>
-
-              {/* Plano Black Belt */}
-              <div className="bg-slate-950 rounded-[32px] p-8 flex flex-col transition-all hover:shadow-2xl hover:-translate-y-2 group border border-white/5">
-                <div className="text-slate-200 mb-4 group-hover:scale-110 transition-transform"><Award size={40} /></div>
-                <h3 className="text-xl font-black uppercase italic mb-2 text-white">Black Belt</h3>
-                <div className="flex items-baseline gap-1 mb-6">
-                  <span className="text-sm font-bold text-slate-500 font-mono">R$</span>
-                  <span className="text-4xl font-black text-white leading-none">199</span>
-                  <span className="text-sm font-bold text-slate-500 font-mono">,90/mês</span>
-                </div>
-                <ul className="space-y-4 mb-8 flex-1">
-                  <PlanFeature text="Tudo do Gold" dark />
-                  <PlanFeature text="Gestão Multi-unidades" dark />
-                  <PlanFeature text="White-label Custom" dark />
-                  <PlanFeature text="Gerente de Sucesso" dark />
-                  <PlanFeature text="Acesso API" dark />
-                  <PlanFeature text="Backup em Tempo Real" dark />
-                </ul>
-                <button 
-                  onClick={() => setIsCheckingOut('Black Belt')}
-                  className="w-full py-4 bg-white dark:bg-slate-800 text-slate-950 rounded-2xl text-[10px] font-black uppercase tracking-widest hover:bg-slate-200 transition-all active:scale-95"
-                >
-                  Virar Black Belt
-                </button>
-              </div>
-            </div>
-
-            <p className="text-center text-[10px] text-slate-400 font-bold uppercase tracking-widest">
-              Pagamento processado de forma segura via Criptografia de Ponta-a-Ponta
-            </p>
-          </div>
-        </div>
-      )}
-
-      {/* Modal Checkout Simulation */}
-      <ConfirmDialog
-        open={!!isCheckingOut}
-        onClose={() => setIsCheckingOut(null)}
-        onConfirm={() => {
-          if (!isCheckingOut) return;
-          onUpdateAcademy({ ...academy, currentPlan: isCheckingOut as any, planStatus: 'Active' });
-          setIsCheckingOut(null);
-          setIsEditingPlans(false);
-          setShowPlanNotification(true);
-          setTimeout(() => setShowPlanNotification(false), 4000);
-        }}
-        title="Finalizar Compra"
-        message={<>Você está assinando o plano <span className="text-indigo-600 font-bold">{isCheckingOut}</span>. Deseja confirmar a transação segura?</>}
-        confirmLabel="Pagar com Cartão / Pix"
-        variant="primary"
-        icon={<CreditCard size={32} />}
-      />
-
-      {/* Notificação de Plano Ativado */}
-      {showPlanNotification && (
-        <div className="fixed bottom-10 left-1/2 -translate-x-1/2 z-[400] bg-slate-950 text-white px-8 py-5 rounded-[32px] shadow-2xl flex items-center gap-4 animate-in slide-in-from-bottom duration-500 border border-white/5">
-          <div className="bg-green-500 p-2 rounded-xl text-white">
-            <CheckCircle2 size={24} />
-          </div>
-          <div>
-            <p className="text-xs font-black uppercase tracking-widest">Plano Ativado com Sucesso!</p>
-            <p className="text-[10px] text-slate-400 font-bold uppercase tracking-tight">Obrigado por confiar na Casa do Pai. OSS!</p>
-          </div>
-        </div>
-      )}
-
       <section className="pt-4">
         <button 
           onClick={onLogout}
@@ -2765,13 +2627,6 @@ const SettingItem: React.FC<{ icon: React.ReactNode; title: string; subtitle: st
     </div>
     <ChevronRight size={20} className="text-slate-300 dark:text-slate-700" />
   </button>
-);
-
-const PlanFeature: React.FC<{ text: string; inactive?: boolean; highlight?: boolean; dark?: boolean }> = ({ text, inactive, highlight, dark }) => (
-  <li className={`flex items-center gap-3 text-[11px] font-bold uppercase tracking-tight ${inactive ? 'opacity-30' : ''} ${dark ? 'text-slate-400' : 'text-slate-600 dark:text-slate-400'}`}>
-    <CheckCircle2 size={14} className={highlight ? 'text-indigo-600' : (dark ? 'text-slate-500' : 'text-emerald-500')} />
-    <span className={highlight ? 'text-indigo-600 dark:text-indigo-400' : ''}>{text}</span>
-  </li>
 );
 
 export default SettingsView;

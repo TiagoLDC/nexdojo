@@ -1,5 +1,20 @@
+/** Periodicidades de pagamento do plano (academy_plans.billing_cycle_months). */
+export const BILLING_CYCLES: { months: number; label: string; per: string }[] = [
+  { months: 1, label: 'Mensal', per: 'mês' },
+  { months: 2, label: 'Bimestral', per: 'bimestre' },
+  { months: 3, label: 'Trimestral', per: 'trimestre' },
+  { months: 6, label: 'Semestral', per: 'semestre' },
+  { months: 12, label: 'Anual', per: 'ano' },
+];
+
+export function billingCycleOf(months?: number | null) {
+  return BILLING_CYCLES.find(c => c.months === Number(months ?? 1)) ?? BILLING_CYCLES[0];
+}
+
 /**
  * Avança a data de vencimento para o próximo mês.
+ * O registro do pagamento é feito na API (POST /students/:id/payments), que avança pela
+ * periodicidade do plano com a mesma regra (api/src/utils/date.ts → addMonthsKeepingDay).
  * Regra de fim de mês: se o dia atual é o último dia do mês,
  * o próximo vencimento será sempre o último dia do próximo mês.
  * Exemplos: 28/02 → 31/03 → 30/04 → 31/05

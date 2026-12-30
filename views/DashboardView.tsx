@@ -63,7 +63,6 @@ import {
 } from 'lucide-react';
 import { authService } from '@/features/auth/services/authService';
 import { StorageService } from '../services/storage';
-import { advancePaymentDate } from '@/utils/paymentUtils';
 import { getInactiveStudents, getReturnWhatsappUrl } from '@/utils/inactiveStudents';
 import { getTodayBrasilia, formatDateBR, formatTimeHHMM } from '@/utils/date';
 import { 
@@ -447,31 +446,21 @@ const DashboardView: React.FC<{ academy: Academy | null; user: User; onSwitchAca
 
   const markPaymentAsPaid = async (student: Student) => {
     if (!student.nextPaymentDate) return;
-    const oldDueDate = student.nextPaymentDate;
-    const plan = academy?.plans?.find((p: any) => p.id === student.planId);
     setMarkingPaymentId(student.id);
     try {
-      const nextDate = advancePaymentDate(oldDueDate);
-      const updated = await studentService.update(student.id, { nextPaymentDate: nextDate } as any);
-      const newFinance = await financeService.create(academy!.id, {
-        description: plan?.name ?? 'Mensalidade',
-        amount: plan?.price ?? 0,
-        type: 'income',
-        category: 'Mensalidade',
-        date: getTodayBrasilia(),
-        paymentMethod: 'Admin',
-        status: 'paid',
-        studentId: student.id,
-        dueDate: oldDueDate,
-      });
+      // Vencimento + lançamento no financeiro numa chamada só; avança pela periodicidade do plano.
+      const r = await studentService.registerPayment(student.id, academy!.id, student.nextPaymentDate);
+      const updated = r.student;
+      const nextDate = r.nextPaymentDate;
       setStudents(prev => prev.map(s => s.id === updated.id ? updated : s));
-      setFinances(prev => [...prev, newFinance]);
+      if (r.transaction) setFinances(prev => [...prev, r.transaction!]);
       showNotification(
         `Mensalidade de ${student.name} registrada. Próx. vencimento: ${new Date(nextDate + 'T12:00:00').toLocaleDateString('pt-BR')}.${autoReactivationNote(updated)}`,
         autoReactivationNote(updated) ? 'info' : 'success'
       );
-    } catch {
-      showNotification('Erro ao registrar pagamento.', 'error');
+    } catch (err: any) {
+      // 409: o vencimento já mudou (registrado por outra pessoa ou segundo clique) — nada foi gravado.
+      showNotification(err?.response?.data?.error || 'Erro ao registrar pagamento.', 'error');
     } finally {
       setMarkingPaymentId(null);
     }

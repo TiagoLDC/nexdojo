@@ -8,6 +8,14 @@ import { withTransaction } from '../utils/withTransaction';
 
 const router = Router();
 
+// Periodicidade de pagamento aceita (meses cobertos por cada pagamento). São os mesmos ciclos que o
+// Asaas tem para assinatura (MONTHLY, BIMONTHLY, QUARTERLY, SEMIANNUALLY, YEARLY).
+const BILLING_CYCLES = [1, 2, 3, 6, 12];
+function billingCycleError(v: unknown): string | null {
+  if (v === undefined) return null;
+  return BILLING_CYCLES.includes(Number(v)) ? null : 'Periodicidade de pagamento inválida';
+}
+
 // Mapeia uma linha de academy_plans (snake_case do DB) para objeto de saída.
 // price é DECIMAL → vem como string do mysql2, então parseamos.
 // Quando hideprice=true (instrutor), o campo price é omitido do payload.
@@ -17,6 +25,7 @@ function mapPlan(p: any, hidePrice: boolean) {
     academyId: p.academy_id,
     name: p.name,
     durationMonths: p.duration_months,
+    billingCycleMonths: p.billing_cycle_months ?? 1,
     classesPerWeek: p.classes_per_week,
     category: p.category,
     description: p.description,
@@ -133,6 +142,8 @@ router.post('/', requireAuth, requireRole('admin', 'superuser'), async (req: Req
     price:           { required: true, type: 'number', min: 0 },
   });
   if (errors.length) { res.status(400).json({ error: errors[0] }); return; }
+  const cycleErr = billingCycleError(req.body.billing_cycle_months);
+  if (cycleErr) { res.status(400).json({ error: cycleErr }); return; }
 
   const schedules = req.body.schedules ?? [];
   const schedErr = validateSchedules(schedules);
@@ -141,7 +152,7 @@ router.post('/', requireAuth, requireRole('admin', 'superuser'), async (req: Req
   const {
     name, duration_months, classes_per_week, price, category, description,
     min_age, max_age, instructor_id, active, free_schedule, free_days, free_age,
-    tolerance_before_minutes, tolerance_after_start_minutes,
+    tolerance_before_minutes, tolerance_after_start_minutes, billing_cycle_months,
   } = req.body;
 
   try {
@@ -149,12 +160,12 @@ router.post('/', requireAuth, requireRole('admin', 'superuser'), async (req: Req
       const id = crypto.randomUUID();
       await conn.execute(
         `INSERT INTO academy_plans
-           (id, academy_id, name, duration_months, classes_per_week, price, category, description,
+           (id, academy_id, name, duration_months, billing_cycle_months, classes_per_week, price, category, description,
             min_age, max_age, instructor_id, active, free_schedule, free_days, free_age,
             tolerance_before_minutes, tolerance_after_start_minutes)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
         [
-          id, academyId, name, duration_months, classes_per_week ?? null, price,
+          id, academyId, name, duration_months, Number(billing_cycle_months ?? 1), classes_per_week ?? null, price,
           category ?? null, description ?? null,
           min_age ?? null, max_age ?? null, instructor_id ?? null,
           active === undefined ? 1 : (active ? 1 : 0),
@@ -194,6 +205,8 @@ router.put('/:id', requireAuth, requireRole('admin', 'superuser'), async (req: R
     price:           { type: 'number', min: 0 },
   });
   if (errors.length) { res.status(400).json({ error: errors[0] }); return; }
+  const cycleErr = billingCycleError(req.body.billing_cycle_months);
+  if (cycleErr) { res.status(400).json({ error: cycleErr }); return; }
 
   if (req.body.schedules !== undefined) {
     const schedErr = validateSchedules(req.body.schedules);
@@ -209,7 +222,7 @@ router.put('/:id', requireAuth, requireRole('admin', 'superuser'), async (req: R
 
     const result = await withTransaction(async (conn) => {
       const PLAN_FIELDS = [
-        'name', 'duration_months', 'classes_per_week', 'price', 'category', 'description',
+        'name', 'duration_months', 'billing_cycle_months', 'classes_per_week', 'price', 'category', 'description',
         'min_age', 'max_age', 'instructor_id', 'tolerance_before_minutes', 'tolerance_after_start_minutes',
       ];
       const fields = Object.keys(req.body).filter(k => PLAN_FIELDS.includes(k));

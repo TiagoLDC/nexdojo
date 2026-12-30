@@ -15,6 +15,7 @@ function mapPlans(rows: any[]) {
     id: p.id,
     name: p.name,
     durationMonths: p.duration_months,
+    billingCycleMonths: p.billing_cycle_months ?? 1,
     classesPerWeek: p.classes_per_week,
     price: parseFloat(p.price),
     category: p.category,
@@ -153,7 +154,11 @@ router.put('/:id', requireAuth, requireRole('admin', 'superuser'), async (req: R
     req.body.turnstile_secullum = req.body.turnstile_secullum ? 1 : 0;
   }
 
-  const fields = Object.keys(req.body).filter(k => ALLOWED.includes(k));
+  // Licença do NexDojo (plano, situação e vencimento): só o superusuário ou o pagamento no Asaas
+  // (utils/nexdojoBilling.ts) mudam. O admin salva as Configurações mandando a academia inteira,
+  // então os campos são ignorados em silêncio, sem 403.
+  const LICENSE_FIELDS = ['current_plan', 'plan_status', 'plan_expiration_date'];
+  const fields = Object.keys(req.body).filter(k => ALLOWED.includes(k) && (role === 'superuser' || !LICENSE_FIELDS.includes(k)));
   const hasPlans = Array.isArray(req.body.plans);
 
   if (!fields.length && !hasPlans) { res.status(400).json({ error: 'Nenhum campo válido para atualizar' }); return; }

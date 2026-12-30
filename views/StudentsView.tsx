@@ -4,12 +4,9 @@ import { autoReactivationNote } from '@/features/students/autoReactivationNote';
 import { useLocation, Link } from 'react-router-dom';
 import { Student, Belt, StudentDocument, ClassTemplate, Academy, User } from '../types';
 import { studentService } from '@/features/students/services/studentService';
-import { financeService } from '@/features/finances/services/financeService';
 import { usersService } from '@/features/users/services/usersService';
 import { GuardianAccessSection } from '@/components/students/GuardianAccessSection';
 import { fetchAddressByCep, maskCEP, maskPhone, maskCPF, maskRG } from '../services/cep';
-import { advancePaymentDate } from '@/utils/paymentUtils';
-import { getTodayBrasilia } from '@/utils/date';
 import { compressImage } from '@/utils/imageCompression';
 import { calculateAge, getNextRank, BELT_LIST, isReadyForGraduationByBeltRank, getGraduationProgressByBeltRank, isCloseToGraduationByBeltRank, resolveBeltRankConfig } from '../services/graduation';
 import { useTranslation } from '../services/LanguageContext';
@@ -154,23 +151,12 @@ const StudentsView: React.FC<StudentsViewProps> = ({ academy, user }) => {
 
   const markPaymentAsPaid = async () => {
     if (!editingStudent?.id || !editingStudent.nextPaymentDate) return;
-    const oldDueDate = editingStudent.nextPaymentDate;
-    const plan = (academy.plans || []).find(p => p.id === editingStudent.planId);
     setIsMarkingPayment(true);
     try {
-      const nextDate = advancePaymentDate(oldDueDate);
-      const updated = await studentService.update(editingStudent.id, { nextPaymentDate: nextDate } as any);
-      await financeService.create(academy.id, {
-        description: plan?.name ?? 'Mensalidade',
-        amount: plan?.price ?? 0,
-        type: 'income',
-        category: 'Mensalidade',
-        date: getTodayBrasilia(),
-        paymentMethod: 'Admin',
-        status: 'paid',
-        studentId: editingStudent.id,
-        dueDate: oldDueDate,
-      });
+      // Vencimento + lançamento no financeiro numa chamada só; avança pela periodicidade do plano.
+      const r = await studentService.registerPayment(editingStudent.id, academy.id, editingStudent.nextPaymentDate);
+      const updated = r.student;
+      const nextDate = r.nextPaymentDate;
       setStudents(prev => prev.map(s => s.id === updated.id ? updated : s));
       // status junto: o pagamento pode ter reativado o aluno inativado por mensalidade vencida
       setEditingStudent(prev => prev ? { ...prev, nextPaymentDate: nextDate, status: updated.status ?? prev.status } : prev);
@@ -178,8 +164,9 @@ const StudentsView: React.FC<StudentsViewProps> = ({ academy, user }) => {
         `Mensalidade registrada. Próx. vencimento: ${new Date(nextDate + 'T12:00:00').toLocaleDateString('pt-BR')}.${autoReactivationNote(updated)}`,
         autoReactivationNote(updated) ? 'info' : 'success'
       );
-    } catch {
-      showNotification('Erro ao registrar pagamento.', 'error');
+    } catch (err: any) {
+      // 409: o vencimento já mudou (registrado por outra pessoa ou segundo clique) — nada foi gravado.
+      showNotification(err?.response?.data?.error || 'Erro ao registrar pagamento.', 'error');
     } finally {
       setIsMarkingPayment(false);
     }

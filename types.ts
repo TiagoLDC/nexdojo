@@ -247,6 +247,7 @@ export interface AcademyPlan {
   academyId?: string;
   name: string;
   durationMonths: number;
+  billingCycleMonths?: number; // periodicidade de pagamento: 1, 2, 3, 6 ou 12 meses por pagamento
   classesPerWeek: number;
   price: number;
   category: string;

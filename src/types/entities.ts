@@ -380,6 +380,9 @@ export interface AcademyPlan {
   academyId?: string;
   name: string;
   durationMonths: number;
+  // Periodicidade de pagamento: meses cobertos por cada pagamento (1, 2, 3, 6 ou 12). O preço é
+  // o valor de cada pagamento, e registrar o pagamento avança o vencimento nessa medida.
+  billingCycleMonths?: number;
   classesPerWeek: number;
   price: number;
   category: string;

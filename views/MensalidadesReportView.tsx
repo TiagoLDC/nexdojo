@@ -14,12 +14,9 @@ import {
 } from 'lucide-react';
 import { Academy, Student, User } from '../types';
 import { studentService } from '@/features/students/services/studentService';
-import { financeService } from '@/features/finances/services/financeService';
 import { useAcademyBeltRanks } from '@/features/settings/hooks/useAcademyBeltRanks';
 import { useStudentPhotos } from '@/features/students/hooks/useStudentPhotos';
 import { getBeltClassName } from '../constants';
-import { advancePaymentDate } from '@/utils/paymentUtils';
-import { getTodayBrasilia } from '@/utils/date';
 import { buildWhatsappUrl } from '@/utils/whatsapp';
 import { useTranslation } from '../services/LanguageContext';
 import { Spinner, WhatsAppIcon } from '@/components/ui';
@@ -110,30 +107,20 @@ const MensalidadesReportView: React.FC<{ academy: Academy; user: User }> = ({ ac
 
   const markPaymentAsPaid = async (student: Student) => {
     if (!student.nextPaymentDate) return;
-    const oldDueDate = student.nextPaymentDate;
-    const plan = academy?.plans?.find((p: any) => p.id === student.planId);
     setMarkingPaymentId(student.id);
     try {
-      const nextDate = advancePaymentDate(oldDueDate);
-      const updated = await studentService.update(student.id, { nextPaymentDate: nextDate } as any);
-      await financeService.create(academy!.id, {
-        description: plan?.name ?? 'Mensalidade',
-        amount: plan?.price ?? 0,
-        type: 'income',
-        category: 'Mensalidade',
-        date: getTodayBrasilia(),
-        paymentMethod: 'Admin',
-        status: 'paid',
-        studentId: student.id,
-        dueDate: oldDueDate,
-      });
+      // Vencimento + lançamento no financeiro numa chamada só; avança pela periodicidade do plano.
+      const r = await studentService.registerPayment(student.id, academy!.id, student.nextPaymentDate);
+      const updated = r.student;
+      const nextDate = r.nextPaymentDate;
       setStudents(prev => prev.map(s => s.id === updated.id ? updated : s));
       showNotification(
         `Mensalidade de ${student.name} registrada. Próx. vencimento: ${new Date(nextDate + 'T12:00:00').toLocaleDateString('pt-BR')}.${autoReactivationNote(updated)}`,
         autoReactivationNote(updated) ? 'info' : 'success'
       );
-    } catch {
-      showNotification('Erro ao registrar pagamento.', 'error');
+    } catch (err: any) {
+      // 409: o vencimento já mudou (registrado por outra pessoa ou segundo clique) — nada foi gravado.
+      showNotification(err?.response?.data?.error || 'Erro ao registrar pagamento.', 'error');
     } finally {
       setMarkingPaymentId(null);
     }

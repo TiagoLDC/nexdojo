@@ -13,6 +13,7 @@ import { getTodayBrasilia } from '../utils/date';
 import { resolveBeltRank } from '../utils/beltRanks';
 import { logAudit } from '../utils/auditLog';
 import { markReactivationExemption, tryAutoReactivate, AutoReactivation } from '../utils/autoInactivate';
+import { registerTuitionPayment, loadStudentForResponse } from '../utils/registerTuition';
 
 const router = Router();
 
@@ -690,6 +691,43 @@ router.get('/:id/guardians', requireAuth, requireRole('admin', 'superuser', 'sta
 });
 
 // POST /api/students/:id/guardians — vincula diretamente uma conta existente (por e-mail) como responsável
+// POST /api/students/:id/payments — registra o pagamento da mensalidade (admin). Avança o
+// vencimento pela periodicidade do plano e lança a entrada no financeiro numa transação só
+// (utils/registerTuition.ts). Body: { due_date } = vencimento que a tela mostrava.
+router.post('/:id/payments', requireAuth, requireRole('admin', 'superuser'), async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  const academyId = getAcademyId(req, res);
+  if (!academyId) return;
+
+  const dueDate = String(req.body.due_date ?? '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) { res.status(400).json({ error: 'Vencimento inválido' }); return; }
+
+  try {
+    const r = await registerTuitionPayment(req, {
+      studentId: String(req.params.id), academyId, expectedDue: dueDate, paymentMethod: 'Admin',
+    });
+    if (!r.ok) {
+      if (r.reason === 'not_found') { res.status(404).json({ error: 'Aluno não encontrado' }); return; }
+      if (r.reason === 'no_due_date') { res.status(400).json({ error: 'O aluno não tem data de vencimento' }); return; }
+      res.status(409).json({
+        error: 'Este pagamento já foi registrado: o vencimento do aluno mudou. Atualize a tela.',
+        current_due: r.currentDue ?? null,
+      });
+      return;
+    }
+
+    const student = await loadStudentForResponse(r.studentId);
+    const [tr] = await pool.execute<any[]>('SELECT * FROM finance_transactions WHERE id = ?', [r.transactionId]);
+    res.status(201).json({
+      student: { ...student, auto_reactivation: r.autoReactivation },
+      transaction: tr[0] ? { ...tr[0], amount: Number(tr[0].amount) } : null,
+      next_payment_date: r.nextDue,
+      cycle_months: r.cycleMonths,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.post('/:id/guardians', requireAuth, requireRole('admin', 'superuser', 'staff'), async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   const academyId = getAcademyId(req, res);
   if (!academyId) return;

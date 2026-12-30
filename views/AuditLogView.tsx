@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   ScrollText, LogIn, Trash2, DollarSign, KeyRound, Layers,
-  Search, Globe, ShieldAlert, ChevronLeft, ChevronRight, X, FileText, DoorOpen,
+  Search, Globe, ShieldAlert, ChevronLeft, ChevronRight, X, FileText, DoorOpen, CreditCard,
 } from 'lucide-react';
 import type { Academy, User, AuditLogEntry } from '../src/types';
 import { auditLogService } from '@/features/auditLog/services/auditLogService';
@@ -72,6 +72,15 @@ const CATEGORIES: Category[] = [
       'turnstile.diagnostic_sent',
     ],
   },
+  {
+    id: 'billing',
+    label: 'Assinatura NexDojo',
+    icon: CreditCard,
+    actions: [
+      'billing.subscription_created', 'billing.subscription_updated', 'billing.subscription_canceled',
+      'billing.license_extended', 'billing.payment_overdue', 'billing.payment_reversed',
+    ],
+  },
 ];
 
 const ACTION_LABELS: Record<string, string> = {
@@ -130,6 +139,12 @@ const ACTION_LABELS: Record<string, string> = {
   'turnstile.credential_deleted': 'Credencial da catraca excluída',
   'turnstile.settings_changed': 'Regras da catraca alteradas',
   'turnstile.diagnostic_sent': 'Diagnóstico da catraca enviado ao suporte',
+  'billing.subscription_created': 'Assinatura do NexDojo criada no Asaas',
+  'billing.subscription_updated': 'Assinatura do NexDojo alterada',
+  'billing.subscription_canceled': 'Assinatura do NexDojo cancelada',
+  'billing.license_extended': 'Pagamento recebido: licença estendida',
+  'billing.payment_overdue': 'Fatura do NexDojo vencida',
+  'billing.payment_reversed': 'Pagamento do NexDojo estornado ou contestado',
 };
 
 const FAILURE_REASONS: Record<string, string> = {
@@ -232,6 +247,24 @@ const describeDetails = (entry: AuditLogEntry): string => {
   }
   if (entry.action === 'student.status_change') {
     return `${d.name ?? ''} — de "${d.from}" para "${d.to}"${d.hasAccount ? '' : ' · sem conta de acesso'}`.trim();
+  }
+  if (entry.action.startsWith('billing.')) {
+    // Chaves em camelCase (interceptor do api.ts). Origem: webhook do Asaas, conferência periódica ou tela.
+    const br = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10).split('-').reverse().join('/') : 'sem data');
+    const brl = (v: unknown) => (typeof v === 'number' ? v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) : '?');
+    const origem = d.origem === 'webhook' ? ' · aviso do Asaas' : d.origem === 'conferencia' ? ' · conferência automática' : '';
+    switch (entry.action) {
+      case 'billing.license_extended':
+        return `Fatura de ${brl(d.valor)} (venc. ${br(d.vencimento)}) · licença até ${br(d.para?.vencimento)}${origem}`;
+      case 'billing.payment_overdue':
+        return `Fatura de ${brl(d.valor)} venceu em ${br(d.vencimento)}${origem}`;
+      case 'billing.payment_reversed':
+        return `Fatura de ${brl(d.valor)} (venc. ${br(d.vencimento)}) · ${String(d.situacao ?? '').replace(/_/g, ' ').toLowerCase()}${origem}`;
+      case 'billing.subscription_canceled':
+        return String(d.motivo ?? '—');
+      default:
+        return d.para ? `${brl(d.para.valor)} · ${d.para.periodicidade ?? ''} · ${d.para.forma ?? ''}${d.para.vencimento ? ` · venc. ${br(d.para.vencimento)}` : ''}` : '—';
+    }
   }
   if (entry.action.startsWith('turnstile.')) {
     // As chaves chegam em camelCase (interceptor do api.ts).

@@ -7,6 +7,7 @@ import type {
   UpdateStudentDTO,
   GraduateStudentDTO,
   AddDocumentDTO,
+  FinanceTransaction,
 } from '@/types';
 
 export const studentService = {
@@ -31,6 +32,14 @@ export const studentService = {
 
   delete: (id: string) =>
     api.delete<void>(`/students/${id}`).then((r) => r.data),
+
+  // Registra o pagamento da mensalidade na API (vencimento + lançamento no financeiro, juntos).
+  // dueDate = vencimento que a tela mostrava; se já mudou, a API responde 409 e não grava nada.
+  registerPayment: (id: string, academyId: string, dueDate: string) =>
+    api
+      .post<{ student: Student; transaction: FinanceTransaction | null; nextPaymentDate: string; cycleMonths: number }>(
+        `/students/${id}/payments`, { academyId, dueDate })
+      .then((r) => r.data),
 
   graduate: (id: string, data: GraduateStudentDTO) =>
     api.post<Student>(`/students/${id}/graduate`, data).then((r) => r.data),
