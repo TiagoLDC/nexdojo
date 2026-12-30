@@ -531,6 +531,32 @@ async function applySchemaPatches() {
     await pool.query(`ALTER TABLE academies ADD COLUMN system_plan_id VARCHAR(36) NULL COMMENT 'Plano do sistema (system_plans); NULL = sem limite' AFTER plan_expiration_date`);
     await pool.query(`UPDATE academies SET system_plan_id = (SELECT id FROM system_plans WHERE code = 'cortesia')`);
   }
+
+  // Forma de pagar a assinatura do NexDojo: 'recurring' = assinatura no Asaas, cartão cobrado
+  // sozinho a cada ciclo; 'single' = sem assinatura no Asaas, o admin paga cada período (cartão ou
+  // Pix) por uma cobrança avulsa que ele gera. problem = último problema do pagamento recorrente
+  // (cartão recusado, estorno...), mostrado ao admin até um pagamento ser confirmado.
+  const subCols = async () => {
+    const [rows] = await pool.query<any[]>(
+      `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'nexdojo_subscriptions'`
+    );
+    return new Set(rows.map((r: any) => r.COLUMN_NAME));
+  };
+  const cols = await subCols();
+  if (!cols.has('payment_mode')) {
+    await pool.query(`ALTER TABLE nexdojo_subscriptions ADD COLUMN payment_mode ENUM('recurring','single') NOT NULL DEFAULT 'recurring' AFTER billing_type`);
+  }
+  if (!cols.has('problem')) {
+    await pool.query(`ALTER TABLE nexdojo_subscriptions ADD COLUMN problem VARCHAR(255) CHARACTER SET utf8mb4 NULL AFTER status, ADD COLUMN problem_at DATETIME NULL AFTER problem`);
+  }
+  // Cobrança avulsa (pagamento não recorrente) não tem assinatura: o id dela fica aqui só para
+  // saber qual reaproveitar quando o admin clica em pagar de novo.
+  const [invCol] = await pool.query<any[]>(
+    `SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'nexdojo_invoices' AND COLUMN_NAME = 'single'`
+  );
+  if (!invCol.length) {
+    await pool.query(`ALTER TABLE nexdojo_invoices ADD COLUMN single TINYINT(1) NOT NULL DEFAULT 0 COMMENT '1 = cobranca avulsa (pagamento nao recorrente)' AFTER asaas_subscription_id`);
+  }
 }
 
 async function start() {

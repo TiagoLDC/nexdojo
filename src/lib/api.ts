@@ -81,6 +81,10 @@ api.interceptors.response.use(
     if (axios.isAxiosError(error) && error.response?.status === 401) {
       notifyUnauthorized();
     }
+    // Assinatura do NexDojo pendente: a tela de bloqueio (LicenseGate) confere e aparece.
+    if (axios.isAxiosError(error) && error.response?.status === 403 && (error.response.data as any)?.code === 'license_blocked') {
+      window.dispatchEvent(new Event('nexdojo:license-blocked'));
+    }
     return Promise.reject(error);
   },
 );

@@ -8,6 +8,7 @@ import { getAcademyId } from '../utils/academyScope';
 import { validate } from '../utils/validate';
 import { withTransaction } from '../utils/withTransaction';
 import { logAudit } from '../utils/auditLog';
+import { invalidateLicense } from '../utils/license';
 
 const router = Router();
 
@@ -284,6 +285,7 @@ router.put('/:id', requireAuth, requireRole('admin', 'superuser'), async (req: R
     );
     academy.plans = mapPlans(planRows as any[]);
     academy.system_plan = await academyPlanSummary(academy.id);
+    invalidateLicense(academy.id);
     res.json(academy);
   } catch (err) {
     next(err);

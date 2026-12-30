@@ -79,6 +79,7 @@ const CATEGORIES: Category[] = [
     actions: [
       'billing.subscription_created', 'billing.subscription_updated', 'billing.subscription_canceled',
       'billing.license_extended', 'billing.payment_overdue', 'billing.payment_reversed',
+      'billing.payment_problem', 'billing.single_payment_created',
       'billing.plan_changed', 'system_plan.created', 'system_plan.updated',
     ],
   },
@@ -147,6 +148,8 @@ const ACTION_LABELS: Record<string, string> = {
   'billing.payment_overdue': 'Fatura do NexDojo vencida',
   'billing.payment_reversed': 'Pagamento do NexDojo estornado ou contestado',
   'billing.plan_changed': 'Plano do NexDojo trocado',
+  'billing.payment_problem': 'Problema no pagamento do NexDojo',
+  'billing.single_payment_created': 'Cobrança avulsa do NexDojo gerada',
   'system_plan.created': 'Plano do sistema criado',
   'system_plan.updated': 'Plano do sistema alterado',
 };
@@ -268,13 +271,17 @@ const describeDetails = (entry: AuditLogEntry): string => {
         return `Fatura de ${brl(d.valor)} (venc. ${br(d.vencimento)}) · ${String(d.situacao ?? '').replace(/_/g, ' ').toLowerCase()}${origem}`;
       case 'billing.subscription_canceled':
         return String(d.motivo ?? '—');
+      case 'billing.payment_problem':
+        return `${d.problema ?? 'Problema no pagamento'} · fatura de ${brl(d.valor)} (venc. ${br(d.vencimento)})${origem}`;
+      case 'billing.single_payment_created':
+        return `${brl(d.valor)} · ${d.forma === 'PIX' ? 'Pix' : 'cartão'} · venc. ${br(d.vencimento)}`;
       case 'billing.plan_changed': {
         const tipo = d.tipo === 'upgrade' ? 'Upgrade' : d.tipo === 'downgrade' ? 'Downgrade' : 'Troca';
         const valor = typeof d.valor === 'number' && d.valor > 0 ? ` · ${brl(d.valor)}${d.ciclo === 'YEARLY' ? ' / ano' : ' / mês'}` : '';
         return `${tipo}: ${d.de ?? 'sem plano'} → ${d.para ?? '?'}${valor}${d.semCobranca ? ' · sem mexer na cobrança' : ''}`;
       }
       default:
-        return d.para ? `${brl(d.para.valor)} · ${d.para.periodicidade ?? ''} · ${d.para.forma ?? ''}${d.para.vencimento ? ` · venc. ${br(d.para.vencimento)}` : ''}` : '—';
+        return d.para ? `${brl(d.para.valor)} · ${d.para.periodicidade ?? ''} · ${d.para.modo === 'single' ? 'avulso' : d.para.modo === 'recurring' ? 'recorrente' : ''} ${d.para.forma ?? ''}${d.para.vencimento ? ` · venc. ${br(d.para.vencimento)}` : ''}` : '—';
     }
   }
   if (entry.action.startsWith('turnstile.')) {

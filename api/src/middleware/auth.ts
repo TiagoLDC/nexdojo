@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
+import { enforceLicense } from '../utils/license';
 
 export interface AuthPayload {
   userId: string;
@@ -32,8 +33,11 @@ export function requireAuth(req: Request, res: Response, next: NextFunction): vo
       return;
     }
     req.user = payload;
-    next();
   } catch {
     res.status(401).json({ error: 'Token inválido ou expirado' });
+    return;
   }
+  // Academia com a assinatura do NexDojo pendente: só o admin, e só para regularizar
+  // (utils/license.ts). Superusuário passa sempre.
+  void enforceLicense(req, res, next);
 }

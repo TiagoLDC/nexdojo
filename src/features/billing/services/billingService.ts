@@ -9,10 +9,28 @@ export interface NexdojoSubscription {
   value: number;
   cycle: string;
   billingType: string;
+  /** recurring = cartão cobrado sozinho a cada ciclo; single = o admin paga cada período (cartão ou Pix). */
+  paymentMode: PaymentMode;
+  /** Último problema do pagamento recorrente (cartão recusado, estorno...), até um pagamento ser confirmado. */
+  problem: string | null;
   description: string | null;
   status: 'Active' | 'Canceled';
   createdAt: string;
   canceledAt: string | null;
+}
+
+export type PaymentMode = 'recurring' | 'single';
+
+/** Aviso de vencimento/problema da assinatura e se a academia está bloqueada (utils/license.ts). */
+export interface LicenseNotice {
+  blocked: boolean;
+  level: 'none' | 'info' | 'warning' | 'danger';
+  title?: string | null;
+  message?: string | null;
+  expiration?: string | null;
+  daysLeft?: number | null;
+  paymentMode?: PaymentMode | null;
+  invoiceUrl?: string | null;
 }
 
 export interface NexdojoInvoice {
@@ -75,6 +93,7 @@ export interface ChangePlanDTO {
   billingName?: string;
   billingEmail?: string;
   billingType?: string;
+  paymentMode?: PaymentMode;
 }
 
 export interface BillingOverview {
@@ -84,6 +103,7 @@ export interface BillingOverview {
   plan: CurrentSystemPlan;
   plans: SystemPlan[];
   subscription: NexdojoSubscription | null;
+  notice: LicenseNotice;
   invoices: NexdojoInvoice[];
   cycles: { value: string; label: string }[];
 }
@@ -112,6 +132,15 @@ export const billingService = {
 
   changePlan: (data: ChangePlanDTO) =>
     api.post<{ ok: true; plan: CurrentSystemPlan }>('/billing/change-plan', data, { timeout: 45000 }).then(r => r.data),
+
+  /** Pagamento avulso: gera (ou reaproveita) a cobrança do período e devolve a página do Asaas. */
+  pay: (academyId: string, billingType: 'PIX' | 'CREDIT_CARD') =>
+    api.post<{ ok: true; invoiceUrl: string | null }>('/billing/pay', { academyId, billingType }, { timeout: 45000 }).then(r => r.data),
+
+  setPaymentMode: (academyId: string, paymentMode: PaymentMode, billingType?: 'PIX' | 'CREDIT_CARD') =>
+    api.post<{ ok: true }>('/billing/payment-mode', { academyId, paymentMode, billingType }, { timeout: 45000 }).then(r => r.data),
+
+  notice: () => api.get<LicenseNotice>('/billing/notice').then(r => r.data),
 
   sync: (academyId: string) =>
     api.post<{ ok: true }>('/billing/sync', { academyId }, { timeout: 45000 }).then(r => r.data),

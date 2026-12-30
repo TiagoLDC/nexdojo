@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ArrowUpCircle, ArrowDownCircle, Check, Loader2, X, AlertTriangle } from 'lucide-react';
-import { billingService, BillingOverview, SystemPlan } from './services/billingService';
+import { billingService, BillingOverview, SystemPlan, PaymentMode } from './services/billingService';
+import { PaymentModeChoice } from './PaymentModeChoice';
 import { featureLabel, BASE_FEATURES } from './planFeatures';
 import { DateSelectInput } from '@/components/ui';
 import { formatDateBR } from '@/utils/date';
@@ -48,7 +49,8 @@ export const SystemPlanPicker: React.FC<Props> = ({ data, academyId, isSuperuser
   const [withoutBilling, setWithoutBilling] = useState(false);
   const [customValue, setCustomValue] = useState('');
   const [dueDate, setDueDate] = useState('');
-  const [billing, setBilling] = useState({ cpfCnpj: '', billingName: '', billingEmail: '', billingType: 'CREDIT_CARD' });
+  const [billing, setBilling] = useState({ cpfCnpj: '', billingName: '', billingEmail: '' });
+  const [mode, setMode] = useState<PaymentMode>('recurring');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [blockers, setBlockers] = useState<string[]>([]);
@@ -69,7 +71,8 @@ export const SystemPlanPicker: React.FC<Props> = ({ data, academyId, isSuperuser
     setDueDate('');
     setError(null);
     setBlockers([]);
-    setBilling({ cpfCnpj: '', billingName: data.academy.name ?? '', billingEmail: data.academy.email ?? '', billingType: 'CREDIT_CARD' });
+    setBilling({ cpfCnpj: '', billingName: data.academy.name ?? '', billingEmail: data.academy.email ?? '' });
+    setMode('recurring');
   };
 
   const price = !target ? null
@@ -92,6 +95,9 @@ export const SystemPlanPicker: React.FC<Props> = ({ data, academyId, isSuperuser
         withoutBilling: isSuperuser ? withoutBilling : undefined,
         customValue: target.customPrice && !withoutBilling ? price ?? 0 : undefined,
         nextDueDate: isSuperuser && needsBillingData && dueDate ? dueDate : undefined,
+        // Assinatura que já existe mantém a forma de pagar (muda em "Forma de pagamento").
+        paymentMode: sub ? sub.paymentMode : mode,
+        billingType: sub ? sub.billingType : (mode === 'recurring' ? 'CREDIT_CARD' : 'PIX'),
         ...(needsBillingData ? billing : {}),
       });
       setTarget(null);
@@ -245,10 +251,7 @@ export const SystemPlanPicker: React.FC<Props> = ({ data, academyId, isSuperuser
                 )}
                 <div>
                   <label className={labelCls}>Forma de pagamento *</label>
-                  <select className={inputCls} value={billing.billingType} onChange={e => setBilling({ ...billing, billingType: e.target.value })}>
-                    <option value="CREDIT_CARD">Cartão de crédito (cobrança automática)</option>
-                    <option value="UNDEFINED">Escolher a cada fatura (Pix, boleto ou cartão)</option>
-                  </select>
+                  <PaymentModeChoice value={mode} onChange={setMode} />
                 </div>
               </div>
             )}
@@ -258,8 +261,10 @@ export const SystemPlanPicker: React.FC<Props> = ({ data, academyId, isSuperuser
                 ? 'O plano muda na hora. Se a academia passar de algum limite do plano novo, ou usar um módulo que ele não tem, a troca não é feita e aparece o que ajustar antes.'
                 : 'O plano e os limites novos valem na hora.'}
               {!withoutBilling && (price ?? 0) > 0 && (sub
-                ? ' O valor novo vale a partir da fatura em aberto.'
-                : ` A primeira fatura vence em ${formatDateBR(firstDue)}${firstDue > todayISO() ? ', quando a licença atual termina' : ''}; o botão Pagar aparece nesta tela.`)}
+                ? (sub.paymentMode === 'single' ? ' O valor novo vale a partir do próximo pagamento.' : ' O valor novo vale a partir da fatura em aberto.')
+                : mode === 'recurring'
+                  ? ` A primeira fatura vence em ${formatDateBR(firstDue)}${firstDue > todayISO() ? ', quando a licença atual termina' : ''}: pague com o cartão pelo botão Pagar desta tela e as próximas são cobradas sozinhas.`
+                  : ` O pagamento vence em ${formatDateBR(firstDue)}${firstDue > todayISO() ? ', quando a licença atual termina' : ''}. Pague cada período com cartão ou Pix pelos botões desta tela; o sistema avisa quando estiver perto de vencer.`)}
             </p>
 
             {error && (

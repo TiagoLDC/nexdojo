@@ -4,6 +4,7 @@ import pool from '../db';
 import { withTransaction } from './withTransaction';
 import { addMonthsKeepingDay } from './date';
 import { notifyOwners, brl, dateBr } from './ownerNotify';
+import { invalidateLicense } from './license';
 import { asaasRequest, asaasConfigured, asaasEnv, CYCLES, PAID_STATUSES } from './asaas';
 
 /**
@@ -77,7 +78,28 @@ export function coverageUntil(dueDate: string, cycle: string): string {
  * Grava a cobrança e aplica o efeito. Devolve false se a cobrança não é de nenhuma assinatura do
  * NexDojo neste ambiente (ex.: cobrança avulsa criada no painel), que então é ignorada.
  */
-export async function processPayment(payment: AsaasPayment, actor: Actor): Promise<boolean> {
+/** Avisos do Asaas que são problema no pagamento, com a frase mostrada ao admin. */
+const PROBLEM_EVENTS: Record<string, string> = {
+  PAYMENT_CREDIT_CARD_CAPTURE_REFUSED: 'O cartão foi recusado na cobrança automática.',
+  PAYMENT_REPROVED_BY_RISK_ANALYSIS: 'O pagamento com cartão foi reprovado pela análise de risco.',
+};
+const PROBLEM_STATUSES: Record<string, string> = {
+  OVERDUE: 'A fatura está em atraso.',
+  REFUNDED: 'O pagamento foi estornado.',
+  REFUND_REQUESTED: 'Foi pedido o estorno do pagamento.',
+  CHARGEBACK_REQUESTED: 'O pagamento foi contestado no cartão (chargeback).',
+  CHARGEBACK_DISPUTE: 'O pagamento está em disputa no cartão (chargeback).',
+  AWAITING_CHARGEBACK_REVERSAL: 'O pagamento está em disputa no cartão (chargeback).',
+};
+
+async function setProblem(academyId: string, problem: string | null): Promise<void> {
+  await pool.execute(
+    `UPDATE nexdojo_subscriptions SET problem = ?, problem_at = ${problem ? 'NOW()' : 'NULL'} WHERE academy_id = ? AND asaas_env = ?`,
+    [problem, academyId, asaasEnv()]
+  );
+}
+
+export async function processPayment(payment: AsaasPayment, actor: Actor, event?: string): Promise<boolean> {
   const env = asaasEnv();
   const [subs] = await pool.execute<any[]>(
     `SELECT academy_id, cycle FROM nexdojo_subscriptions
@@ -96,20 +118,27 @@ export async function processPayment(payment: AsaasPayment, actor: Actor): Promi
 
   await pool.execute(
     `INSERT INTO nexdojo_invoices
-       (asaas_payment_id, academy_id, asaas_env, asaas_subscription_id, value, net_value, due_date, billing_type, status, invoice_url, payment_date)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?)
+       (asaas_payment_id, academy_id, asaas_env, asaas_subscription_id, single, value, net_value, due_date, billing_type, status, invoice_url, payment_date)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
      ON DUPLICATE KEY UPDATE value = VALUES(value), net_value = VALUES(net_value), due_date = VALUES(due_date),
        billing_type = VALUES(billing_type), status = VALUES(status), invoice_url = VALUES(invoice_url),
        payment_date = VALUES(payment_date)`,
     [
-      payment.id, academyId, env, payment.subscription ?? null, payment.value, payment.netValue ?? null,
+      payment.id, academyId, env, payment.subscription ?? null, payment.subscription ? 0 : 1, payment.value, payment.netValue ?? null,
       payment.dueDate, payment.billingType, status, payment.invoiceUrl ?? null, paidOn,
     ]
   );
 
   if (PAID_STATUSES.includes(status)) {
     await applyLicense(payment.id, academyId, sub.cycle, actor, payment);
-  } else if (previousStatus !== status) {
+  } else if (event && PROBLEM_EVENTS[event]) {
+    await setProblem(academyId, PROBLEM_EVENTS[event]);
+    await audit(actor, academyId, 'billing.payment_problem', payment.id, { valor: payment.value, vencimento: payment.dueDate, problema: PROBLEM_EVENTS[event] });
+  }
+  if (!PAID_STATUSES.includes(status) && previousStatus !== status && PROBLEM_STATUSES[status]) {
+    await setProblem(academyId, PROBLEM_STATUSES[status]);
+  }
+  if (!PAID_STATUSES.includes(status) && previousStatus !== status) {
     if (status === 'OVERDUE') {
       await audit(actor, academyId, 'billing.payment_overdue', payment.id, { valor: payment.value, vencimento: payment.dueDate });
     } else if (REVERSED_STATUSES.includes(status)) {
@@ -153,6 +182,8 @@ async function applyLicense(paymentId: string, academyId: string, cycle: string,
     };
   });
   if (result) {
+    invalidateLicense(academyId);
+    await setProblem(academyId, null);
     await audit(actor, academyId, 'billing.license_extended', paymentId, result);
     // Uma vez por cobrança, junto com a licença (license_applied_at), então webhook repetido não
     // manda o aviso de novo.
@@ -173,19 +204,24 @@ async function applyLicense(paymentId: string, academyId: string, cycle: string,
 export async function syncSubscription(academyId: string, actor: Actor): Promise<void> {
   const env = asaasEnv();
   const [rows] = await pool.execute<any[]>(
-    'SELECT asaas_subscription_id, status FROM nexdojo_subscriptions WHERE academy_id = ? AND asaas_env = ?',
+    'SELECT asaas_customer_id, asaas_subscription_id, payment_mode, status FROM nexdojo_subscriptions WHERE academy_id = ? AND asaas_env = ?',
     [academyId, env]
   );
-  const subId: string | undefined = rows[0]?.asaas_subscription_id;
-  if (!subId) return;
+  const row = rows[0];
+  if (!row) return;
+  const subId: string | null = row.payment_mode === 'recurring' ? row.asaas_subscription_id : null;
 
-  const page = await asaasRequest<{ data: AsaasPayment[] }>('GET', `/subscriptions/${encodeURIComponent(subId)}/payments?limit=100`);
-  for (const p of page.data ?? []) {
-    await processPayment({ ...p, subscription: p.subscription ?? subId }, actor);
+  if (row.asaas_customer_id) {
+    // Todas as cobranças do cliente: as da assinatura e as avulsas (pagamento não recorrente).
+    const page = await asaasRequest<{ data: AsaasPayment[] }>('GET', `/payments?customer=${encodeURIComponent(row.asaas_customer_id)}&limit=100`);
+    for (const p of page.data ?? []) await processPayment(p, actor);
+  } else if (subId) {
+    const page = await asaasRequest<{ data: AsaasPayment[] }>('GET', `/subscriptions/${encodeURIComponent(subId)}/payments?limit=100`);
+    for (const p of page.data ?? []) await processPayment({ ...p, subscription: p.subscription ?? subId }, actor);
   }
 
   // Cancelada pelo painel do Asaas: o NexDojo acompanha.
-  if (rows[0].status === 'Active') {
+  if (subId && row.status === 'Active') {
     const s = await asaasRequest<{ deleted?: boolean; status?: string }>('GET', `/subscriptions/${encodeURIComponent(subId)}`);
     if (s.deleted || s.status === 'INACTIVE') {
       await pool.execute(

@@ -50,7 +50,7 @@ router.post('/webhook', async (req: Request, res: Response): Promise<void> => {
   try {
     if (event.startsWith('PAYMENT_') && payment?.id) {
       if (event === 'PAYMENT_DELETED') payment.deleted = true;
-      handled = await processPayment(payment, { req, source: 'webhook' });
+      handled = await processPayment(payment, { req, source: 'webhook' }, event);
     } else if ((event === 'SUBSCRIPTION_DELETED' || event === 'SUBSCRIPTION_INACTIVATED') && subscription?.id) {
       const [r] = await pool.execute<any>(
         `UPDATE nexdojo_subscriptions SET status = 'Canceled', canceled_at = NOW()

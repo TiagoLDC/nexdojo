@@ -12,6 +12,7 @@ import { MobileDock } from './MobileDock';
 import { MobileMenu } from './MobileMenu';
 import { TurnstileAlertBanner } from './TurnstileAlertBanner';
 import { SuggestionNoticeGate } from './SuggestionNoticeGate';
+import { LicenseGate } from '@/features/billing/LicenseGate';
 
 interface AppLayoutProps {
   children: React.ReactNode;
@@ -94,7 +95,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
           ].join(' ')}
         >
           <div className="bg-amber-400 text-amber-950 text-[8px] font-black uppercase tracking-widest px-3 py-px rounded-b-lg select-none shadow-sm">
-            VERSÃO QAS 30/12/2026 16:39:58
+            VERSÃO QAS 30/12/2026 17:19:17
           </div>
         </div>
       )}
@@ -138,7 +139,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
 
         <TurnstileAlertBanner />
 
-        {children}
+        <LicenseGate>{children}</LicenseGate>
       </main>
 
       {/* Mobile bottom dock */}

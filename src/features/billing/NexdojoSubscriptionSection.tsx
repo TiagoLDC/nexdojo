@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { CreditCard, ExternalLink, Loader2, RefreshCw, Pencil, X, Save, Ban } from 'lucide-react';
+import { CreditCard, ExternalLink, Loader2, RefreshCw, Pencil, X, Save, Ban, QrCode, AlertTriangle, Repeat } from 'lucide-react';
 import { ConfirmDialog, DateSelectInput } from '@/components/ui';
 import { formatDateBR } from '@/utils/date';
-import { billingService, BillingOverview, NexdojoInvoice } from './services/billingService';
+import { billingService, BillingOverview, NexdojoInvoice, PaymentMode } from './services/billingService';
+import { PaymentModeChoice } from './PaymentModeChoice';
+import { LicenseNoticeCard } from './LicenseNoticeCard';
 import { SystemPlanPicker } from './SystemPlanPicker';
 
 // "Minha assinatura" em Configurações: a mensalidade do sistema que a academia paga ao NexDojo.
@@ -38,6 +40,7 @@ const LICENSE: Record<string, string> = {
   Active: 'Ativa', Trial: 'Teste', Expired: 'Vencida', Suspended: 'Suspensa', Canceled: 'Cancelada',
 };
 
+const todayISO = () => new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
 const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const errMsg = (e: any, fallback: string) => e?.response?.data?.error || fallback;
 
@@ -71,6 +74,10 @@ export const NexdojoSubscriptionSection: React.FC<Props> = ({ academyId, isSuper
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
   const [canceling, setCanceling] = useState(false);
+  const [paying, setPaying] = useState<'PIX' | 'CREDIT_CARD' | null>(null);
+  const [modeForm, setModeForm] = useState<PaymentMode | null>(null);
+  const [modeSaving, setModeSaving] = useState(false);
+  const [modeError, setModeError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -102,6 +109,7 @@ export const NexdojoSubscriptionSection: React.FC<Props> = ({ academyId, isSuper
     try {
       await billingService.sync(academyId);
       await load();
+      onPlanChanged?.();
       setMessage('Situação atualizada com o Asaas.');
     } catch (e) {
       setMessage(errMsg(e, 'Não foi possível consultar o Asaas agora.'));
@@ -153,6 +161,43 @@ export const NexdojoSubscriptionSection: React.FC<Props> = ({ academyId, isSuper
     }
   };
 
+  // Pagamento avulso: a página do Asaas abre numa aba nova. A aba é aberta antes do await, senão o
+  // navegador a trata como pop-up e bloqueia.
+  const pay = async (billingType: 'PIX' | 'CREDIT_CARD') => {
+    const w = window.open('', '_blank');
+    setPaying(billingType); setMessage(null);
+    try {
+      const r = await billingService.pay(academyId, billingType);
+      await load();
+      if (r.invoiceUrl && w) { w.location.href = r.invoiceUrl; }
+      else if (r.invoiceUrl) { window.location.href = r.invoiceUrl; }
+      else { w?.close(); }
+      setMessage('Cobrança aberta numa aba nova. Depois de pagar, clique em "Já paguei, atualizar".');
+    } catch (e) {
+      w?.close();
+      setMessage(errMsg(e, 'Não foi possível gerar a cobrança.'));
+    } finally {
+      setPaying(null);
+    }
+  };
+
+  const saveMode = async () => {
+    if (!modeForm) return;
+    setModeSaving(true); setModeError(null);
+    try {
+      await billingService.setPaymentMode(academyId, modeForm);
+      setModeForm(null);
+      await load();
+      setMessage(modeForm === 'recurring'
+        ? 'Pronto: pague a fatura com o cartão uma vez e as próximas são cobradas sozinhas.'
+        : 'Pronto: a renovação automática foi desligada. Pague cada período com cartão ou Pix nesta tela.');
+    } catch (e) {
+      setModeError(errMsg(e, 'Não foi possível trocar a forma de pagamento.'));
+    } finally {
+      setModeSaving(false);
+    }
+  };
+
   const cancel = async () => {
     setCanceling(true);
     try {
@@ -197,6 +242,8 @@ export const NexdojoSubscriptionSection: React.FC<Props> = ({ academyId, isSuper
               )}
             </div>
 
+            <LicenseNoticeCard notice={data.notice} />
+
             <SystemPlanPicker
               data={data}
               academyId={academyId}
@@ -219,21 +266,70 @@ export const NexdojoSubscriptionSection: React.FC<Props> = ({ academyId, isSuper
                     <span className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase ${TONE.muted}`}>Cancelada</span>
                   )}
                 </div>
-                <p className="text-xs text-slate-500">{BILLING_TYPES.find(b => b.value === sub.billingType)?.label ?? sub.billingType}</p>
+                <p className="text-xs text-slate-500">
+                  {sub.paymentMode === 'single'
+                    ? 'Pagamento a cada período, com cartão ou Pix (sem renovação automática)'
+                    : sub.billingType === 'CREDIT_CARD'
+                      ? 'Recorrente no cartão: renova sozinho a cada período'
+                      : BILLING_TYPES.find(b => b.value === sub.billingType)?.label ?? sub.billingType}
+                </p>
                 {isSuperuser && <p className="text-[11px] text-slate-400">{sub.billingName} · {maskCpfCnpj(sub.cpfCnpj)} · {sub.billingEmail}</p>}
+                {sub.status === 'Active' && sub.paymentMode !== 'single' && sub.problem && (
+                  <p className="text-xs font-bold text-red-600 flex items-center gap-1.5 pt-1"><AlertTriangle size={14} />{sub.problem}</p>
+                )}
+                {sub.status === 'Active' && data.configured && (
+                  <button
+                    onClick={() => { setModeError(null); setModeForm(sub.paymentMode === 'single' ? 'recurring' : 'single'); }}
+                    className="mt-2 inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-indigo-600 hover:text-indigo-700"
+                  >
+                    <Repeat size={12} /> Mudar forma de pagamento
+                  </button>
+                )}
               </div>
             ) : isSuperuser ? (
               <p className="text-sm text-slate-500">Esta academia ainda não tem assinatura no Asaas.</p>
             ) : null}
 
-            {openInvoice && sub?.status === 'Active' && (
+            {sub?.status === 'Active' && sub.paymentMode === 'single' && data.configured && (() => {
+              const exp = data.academy.planExpirationDate ? String(data.academy.planExpirationDate).slice(0, 10) : '';
+              const due = exp >= todayISO() ? exp : todayISO();
+              const late = !!exp && exp < todayISO();
+              return (
+                <div className={`rounded-2xl p-4 space-y-3 ${late ? 'bg-red-50 dark:bg-red-950/20' : 'bg-indigo-50 dark:bg-indigo-950/20'}`}>
+                  <div>
+                    <p className={`text-sm font-black ${late ? 'text-red-600' : 'text-indigo-700 dark:text-indigo-300'}`}>
+                      Próximo pagamento: {brl(sub.value)} {late ? `(venceu em ${formatDateBR(exp)})` : `até ${formatDateBR(due)}`}
+                    </p>
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                      Pago, a licença vai até {late ? 'um período a partir de hoje' : `um período depois de ${formatDateBR(due)}`}. Dá para pagar antes do vencimento sem perder dias.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button onClick={() => pay('PIX')} disabled={!!paying}
+                      className="inline-flex items-center gap-2 px-5 py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-[10px] font-black uppercase tracking-widest disabled:opacity-50">
+                      {paying === 'PIX' ? <Loader2 size={14} className="animate-spin" /> : <QrCode size={14} />} Pagar com Pix
+                    </button>
+                    <button onClick={() => pay('CREDIT_CARD')} disabled={!!paying}
+                      className="inline-flex items-center gap-2 px-5 py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-[10px] font-black uppercase tracking-widest disabled:opacity-50">
+                      {paying === 'CREDIT_CARD' ? <Loader2 size={14} className="animate-spin" /> : <CreditCard size={14} />} Pagar com cartão
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
+
+            {openInvoice && sub?.status === 'Active' && sub.paymentMode !== 'single' && (
               <div className={`rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 ${openInvoice.status === 'OVERDUE' ? 'bg-red-50 dark:bg-red-950/20' : 'bg-indigo-50 dark:bg-indigo-950/20'}`}>
                 <div>
                   <p className={`text-sm font-black ${openInvoice.status === 'OVERDUE' ? 'text-red-600' : 'text-indigo-700 dark:text-indigo-300'}`}>
                     Fatura de {brl(openInvoice.value)} {openInvoice.status === 'OVERDUE' ? 'venceu' : 'vence'} em {formatDateBR(openInvoice.dueDate)}
                   </p>
                   {sub.billingType === 'CREDIT_CARD' && (
-                    <p className="text-[11px] text-slate-500 mt-0.5">Pague com cartão uma vez: as próximas faturas serão cobradas automaticamente nele.</p>
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                      {sub.problem || openInvoice.status === 'OVERDUE'
+                        ? 'Abra a fatura e pague com outro cartão: ele passa a ser o cartão das próximas cobranças.'
+                        : 'Pague com cartão uma vez: as próximas faturas serão cobradas automaticamente nele.'}
+                    </p>
                   )}
                 </div>
                 {openInvoice.invoiceUrl && (
@@ -371,6 +467,31 @@ export const NexdojoSubscriptionSection: React.FC<Props> = ({ academyId, isSuper
                 className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-[10px] font-black uppercase tracking-widest disabled:opacity-50"
               >
                 {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />} Salvar no Asaas
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {modeForm && (
+        <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-md z-[250] flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 w-full max-w-lg rounded-[32px] p-6 md:p-8 shadow-2xl border border-slate-100 dark:border-slate-800 max-h-[95vh] overflow-y-auto custom-scrollbar space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-black uppercase italic text-slate-800 dark:text-white">Forma de pagamento</h3>
+              <button onClick={() => setModeForm(null)} className="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400"><X size={20} /></button>
+            </div>
+            <PaymentModeChoice value={modeForm} onChange={setModeForm} disabled={modeSaving} />
+            <p className="text-[11px] text-slate-500 leading-relaxed">
+              {modeForm === 'recurring'
+                ? `A renovação automática começa com a fatura que vence ${data?.academy.planExpirationDate && String(data.academy.planExpirationDate).slice(0, 10) > todayISO() ? `em ${formatDateBR(data.academy.planExpirationDate)}, quando a licença atual termina` : 'hoje'}. Pague essa fatura com o cartão e as próximas são cobradas nele.`
+                : 'A renovação automática é desligada e as faturas recorrentes em aberto são removidas. A licença já paga continua valendo; antes do vencimento aparece o lembrete para pagar com cartão ou Pix.'}
+            </p>
+            {modeError && <p className="text-sm font-bold text-red-500">{modeError}</p>}
+            <div className="flex justify-end gap-2 pt-1">
+              <button onClick={() => setModeForm(null)} className="px-5 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">Voltar</button>
+              <button onClick={saveMode} disabled={modeSaving || modeForm === (sub?.paymentMode ?? 'recurring')}
+                className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-[10px] font-black uppercase tracking-widest disabled:opacity-50">
+                {modeSaving && <Loader2 size={14} className="animate-spin" />} Confirmar
               </button>
             </div>
           </div>
