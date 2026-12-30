@@ -3,6 +3,7 @@ import crypto from 'crypto';
 import pool from '../db';
 import { withTransaction } from './withTransaction';
 import { addMonthsKeepingDay } from './date';
+import { notifyOwners, brl, dateBr } from './ownerNotify';
 import { asaasRequest, asaasConfigured, asaasEnv, CYCLES, PAID_STATUSES } from './asaas';
 
 /**
@@ -34,6 +35,10 @@ export interface AsaasPayment {
 }
 
 type Actor = { req?: Request; source: 'webhook' | 'conferencia' | 'manual' };
+
+const PAYMENT_LABELS: Record<string, string> = {
+  CREDIT_CARD: 'Cartão de crédito', PIX: 'Pix', BOLETO: 'Boleto', UNDEFINED: 'A escolher pelo cliente',
+};
 
 const REVERSED_STATUSES = ['REFUNDED', 'REFUND_REQUESTED', 'CHARGEBACK_REQUESTED', 'CHARGEBACK_DISPUTE', 'AWAITING_CHARGEBACK_REVERSAL'];
 
@@ -103,7 +108,7 @@ export async function processPayment(payment: AsaasPayment, actor: Actor): Promi
   );
 
   if (PAID_STATUSES.includes(status)) {
-    await applyLicense(payment.id, academyId, sub.cycle, actor);
+    await applyLicense(payment.id, academyId, sub.cycle, actor, payment);
   } else if (previousStatus !== status) {
     if (status === 'OVERDUE') {
       await audit(actor, academyId, 'billing.payment_overdue', payment.id, { valor: payment.value, vencimento: payment.dueDate });
@@ -114,7 +119,7 @@ export async function processPayment(payment: AsaasPayment, actor: Actor): Promi
   return true;
 }
 
-async function applyLicense(paymentId: string, academyId: string, cycle: string, actor: Actor): Promise<void> {
+async function applyLicense(paymentId: string, academyId: string, cycle: string, actor: Actor, payment: AsaasPayment): Promise<void> {
   const result = await withTransaction(async (conn) => {
     const [inv] = await conn.execute<any[]>(
       'SELECT due_date, value, license_applied_at FROM nexdojo_invoices WHERE asaas_payment_id = ? FOR UPDATE',
@@ -147,7 +152,21 @@ async function applyLicense(paymentId: string, academyId: string, cycle: string,
       para: { situacao: 'Active', vencimento: newExpiration },
     };
   });
-  if (result) await audit(actor, academyId, 'billing.license_extended', paymentId, result);
+  if (result) {
+    await audit(actor, academyId, 'billing.license_extended', paymentId, result);
+    // Uma vez por cobrança, junto com a licença (license_applied_at), então webhook repetido não
+    // manda o aviso de novo.
+    notifyOwners('payment_received', academyId, {
+      'Valor': brl(result.valor),
+      'Valor líquido': payment.netValue ? brl(payment.netValue) : null,
+      'Forma de pagamento': PAYMENT_LABELS[payment.billingType] ?? payment.billingType,
+      'Vencimento da fatura': dateBr(result.vencimento),
+      'Pago em': dateBr(payment.paymentDate || payment.clientPaymentDate || payment.confirmedDate || null),
+      'Licença válida até': dateBr(result.para.vencimento),
+      'Fatura': payment.invoiceUrl ?? null,
+      'Ambiente Asaas': asaasEnv() === 'production' ? null : 'sandbox',
+    });
+  }
 }
 
 /** Puxa do Asaas as cobranças da assinatura da academia e aplica o que faltar. */

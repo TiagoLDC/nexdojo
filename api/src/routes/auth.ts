@@ -1,4 +1,7 @@
 ﻿import { Router, Request, Response, NextFunction } from 'express';
+import { teamLimitError } from '../utils/systemPlan';
+import { getTodayBrasilia } from '../utils/date';
+
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
@@ -6,8 +9,14 @@ import rateLimit from 'express-rate-limit';
 import pool from '../db';
 import { requireAuth } from '../middleware/auth';
 import { sendMail } from '../utils/mailer';
+import { notifyOwners, dateBr } from '../utils/ownerNotify';
 import { resolveBeltRank } from '../utils/beltRanks';
 import { logAudit } from '../utils/auditLog';
+
+const addDaysBrasilia = (days: number): string => {
+  const [y, m, d] = getTodayBrasilia().split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+};
 
 const router = Router();
 
@@ -238,14 +247,29 @@ router.post('/register/academy', async (req: Request, res: Response, next: NextF
       alias = `${baseAlias}-${suffix++}`;
     }
 
+    // Entra no plano de teste grátis (system_plans.is_trial), com a licença valendo pelos dias do
+    // teste. Sem plano de teste ativo, fica sem plano (sem limite) e sem vencimento, como antes.
+    const [trialRows] = await pool.execute<any[]>(
+      'SELECT id, name, trial_days FROM system_plans WHERE is_trial = 1 AND active = 1 ORDER BY sort_order LIMIT 1'
+    );
+    const trial = (trialRows as any[])[0];
+    const trialEnd = trial ? addDaysBrasilia(Number(trial.trial_days)) : null;
+
     await pool.execute(
-      `INSERT INTO academies (id, name, alias, owner_name, email, logo, cep, address, address_number, phone, sport_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [academyId, name, alias, ownerName, String(email).toLowerCase().trim(), logo || null, cep || null, address || null, addressNumber || null, phone || null, sportId]
+      `INSERT INTO academies (id, name, alias, owner_name, email, logo, cep, address, address_number, phone, sport_id,
+         system_plan_id, plan_status, plan_expiration_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Trial', ?)`,
+      [academyId, name, alias, ownerName, String(email).toLowerCase().trim(), logo || null, cep || null, address || null, addressNumber || null, phone || null, sportId,
+       trial?.id ?? null, trialEnd]
     );
     await pool.execute(
       `INSERT INTO users (id, academy_id, role, name, email, password_hash, status) VALUES (?, ?, 'admin', ?, ?, ?, 'Active')`,
       [userId, academyId, ownerName, String(email).toLowerCase().trim(), passwordHash]
     );
+    notifyOwners('academy_created', academyId, {
+      'Plano': trial ? trial.name : 'Sem plano (sem limites)',
+      'Teste até': trial ? dateBr(trialEnd) : null,
+      'Endereço': [address, addressNumber].filter(Boolean).join(', ') || null,
+    });
     res.status(201).json({ message: 'Academia criada com sucesso! Faça login com suas credenciais.' });
   } catch (err) { next(err); }
 });
@@ -364,6 +388,12 @@ router.post('/register/instructor', async (req: Request, res: Response, next: Ne
   try {
     const [acRows] = await pool.execute<any[]>('SELECT id FROM academies WHERE id = ?', [academyId]);
     if (!(acRows as any[])[0]) { res.status(404).json({ error: 'Academia não encontrada.' }); return; }
+
+    // Equipe tem limite no plano do sistema; quem se cadastra não é o dono, então a mensagem é outra.
+    if (await teamLimitError(academyId)) {
+      res.status(403).json({ error: 'A academia atingiu o limite de instrutores e colaboradores do plano. Fale com o responsável pela academia.', code: 'plan_limit' });
+      return;
+    }
 
     const [existing] = await pool.execute<any[]>('SELECT id FROM users WHERE email = ?', [String(email).toLowerCase().trim()]);
     if ((existing as any[]).length) { res.status(409).json({ error: 'E-mail já cadastrado.' }); return; }

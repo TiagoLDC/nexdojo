@@ -318,11 +318,18 @@ const SettingsView: React.FC<SettingsViewProps> = ({
       showNotification("Configurações de notificações salvas!");
     } catch (e) {
       console.error(e);
-      showNotification("Erro ao salvar notificações. Tente novamente.", 'error');
+      showNotification(apiError(e, "Erro ao salvar notificações. Tente novamente."), 'error');
     } finally {
       setIsSavingAcademy(false);
     }
   };
+
+  // Módulos que dependem do plano do sistema (api/src/utils/systemPlan.ts): sem o módulo no plano,
+  // o botão não liga (desligar sempre pode). A API recusa do mesmo jeito.
+  const planFeatures = academy.systemPlan?.features;
+  const planAllows = (key: string) => !planFeatures || planFeatures.includes(key);
+  const notInPlan = `Não incluído no plano ${academy.systemPlan?.name ?? ''} — veja Assinatura NexDojo`;
+  const apiError = (e: unknown, fallback: string) => (e as any)?.response?.data?.error || fallback;
 
   const handleToggleKimonoLoan = async () => {
     setIsSavingKimonoLoan(true);
@@ -333,7 +340,7 @@ const SettingsView: React.FC<SettingsViewProps> = ({
       showNotification(saved.kimonoLoanEnabled ? 'Empréstimo de Kimono ativado!' : 'Empréstimo de Kimono desativado.');
     } catch (e) {
       console.error(e);
-      showNotification('Erro ao alterar configuração. Tente novamente.', 'error');
+      showNotification(apiError(e, 'Erro ao alterar configuração. Tente novamente.'), 'error');
     } finally {
       setIsSavingKimonoLoan(false);
     }
@@ -377,7 +384,7 @@ const SettingsView: React.FC<SettingsViewProps> = ({
       showNotification(saved.turnstileEnabled ? 'Módulo de catraca ativado!' : 'Módulo de catraca desativado.');
     } catch (e) {
       console.error(e);
-      showNotification('Erro ao alterar configuração. Tente novamente.', 'error');
+      showNotification(apiError(e, 'Erro ao alterar configuração. Tente novamente.'), 'error');
     } finally {
       setIsSavingTurnstile(false);
     }
@@ -995,7 +1002,11 @@ const SettingsView: React.FC<SettingsViewProps> = ({
       )}
 
       {(user.role === 'admin' || user.role === 'superuser') && (
-        <NexdojoSubscriptionSection academyId={academy.id} isSuperuser={user.role === 'superuser'} />
+        <NexdojoSubscriptionSection
+          academyId={academy.id}
+          isSuperuser={user.role === 'superuser'}
+          onPlanChanged={() => { academyService.get(academy.id).then(a => onUpdateAcademy(a as unknown as Academy)).catch(() => {}); }}
+        />
       )}
 
       {(user.role === 'admin' || user.role === 'superuser') && (
@@ -1039,13 +1050,13 @@ const SettingsView: React.FC<SettingsViewProps> = ({
                 <div>
                   <h4 className="font-bold text-slate-800 dark:text-slate-100 text-sm">Empréstimo de Kimono</h4>
                   <p className="text-xs text-slate-400 dark:text-slate-500">
-                    {academy.kimonoLoanEnabled ? 'Ativado — aparece no menu' : 'Desativado'}
+                    {academy.kimonoLoanEnabled ? 'Ativado — aparece no menu' : planAllows('kimono_loans') ? 'Desativado' : notInPlan}
                   </p>
                 </div>
               </div>
               <button
                 onClick={handleToggleKimonoLoan}
-                disabled={isSavingKimonoLoan}
+                disabled={isSavingKimonoLoan || (!academy.kimonoLoanEnabled && !planAllows('kimono_loans'))}
                 className="disabled:opacity-50 transition-transform active:scale-90"
               >
                 {isSavingKimonoLoan ? (
@@ -1065,13 +1076,13 @@ const SettingsView: React.FC<SettingsViewProps> = ({
                 <div>
                   <h4 className="font-bold text-slate-800 dark:text-slate-100 text-sm">Catraca (controle de acesso)</h4>
                   <p className="text-xs text-slate-400 dark:text-slate-500">
-                    {academy.turnstileEnabled ? 'Ativado — integração com o NexDojo-Catraca liberada' : 'Desativado — nada referente à catraca funciona'}
+                    {academy.turnstileEnabled ? 'Ativado — integração com o NexDojo-Catraca liberada' : planAllows('turnstile') ? 'Desativado — nada referente à catraca funciona' : notInPlan}
                   </p>
                 </div>
               </div>
               <button
                 onClick={handleToggleTurnstile}
-                disabled={isSavingTurnstile}
+                disabled={isSavingTurnstile || (!academy.turnstileEnabled && !planAllows('turnstile'))}
                 className="disabled:opacity-50 transition-transform active:scale-90"
               >
                 {isSavingTurnstile ? (
@@ -1207,6 +1218,7 @@ const SettingsView: React.FC<SettingsViewProps> = ({
                     min="0"
                     max="365"
                     value={editAcademy.autoInactivateOverdueDays ?? 0}
+                    disabled={!planAllows('auto_inactivation') && !(academy.autoInactivateOverdueDays ?? 0)}
                     onChange={(e) => setEditAcademy({ ...editAcademy, autoInactivateOverdueDays: Math.max(0, Math.min(365, parseInt(e.target.value) || 0)) })}
                     className="w-full bg-slate-50 dark:bg-slate-800 border-none rounded-2xl px-5 py-4 text-sm font-bold text-slate-800 dark:text-white outline-none focus:ring-2 focus:ring-indigo-500 transition-all"
                     placeholder="0 = desligado"
@@ -1214,6 +1226,7 @@ const SettingsView: React.FC<SettingsViewProps> = ({
                   <p className="text-[9px] text-slate-400 mt-1 ml-1 italic">
                     {(editAcademy.autoInactivateOverdueDays ?? 0) > 0
                       ? `O aluno com plano pago e mensalidade vencida há mais de ${editAcademy.autoInactivateOverdueDays} dias passa a Inativo automaticamente.${academy.turnstileSecullum ? ' Alunos com mensalidade controlada no Secullum não são inativados.' : ''} Se você reativar o aluno, ele não é inativado de novo pelo mesmo vencimento.`
+                      : !planAllows('auto_inactivation') ? notInPlan
                       : '0 = desligado. Com um número de dias, o aluno com mensalidade vencida há mais tempo que isso é inativado automaticamente.'}
                   </p>
                 </div>

@@ -31,6 +31,7 @@ const InstructorProfilePage = React.lazy(() => import('@/pages/InstructorProfile
 const PaymentPage          = React.lazy(() => import('@/pages/PaymentPage'));
 const SystemConfigPage     = React.lazy(() => import('@/pages/SystemConfigPage'));
 const SportsPage           = React.lazy(() => import('@/pages/SportsPage'));
+const SystemPlansPage      = React.lazy(() => import('@/pages/SystemPlansPage'));
 const AnnouncementsPage    = React.lazy(() => import('@/pages/AnnouncementsPage'));
 const SuggestionsPage      = React.lazy(() => import('@/pages/SuggestionsPage'));
 const AuditLogPage         = React.lazy(() => import('@/pages/AuditLogPage'));
@@ -120,6 +121,7 @@ const App: React.FC = () => (
           <Route element={<RoleGuard roles={['superuser']} />}>
             <Route path="/system-config" element={<SystemConfigPage />} />
             <Route path="/sports" element={<SportsPage />} />
+            <Route path="/system-plans" element={<SystemPlansPage />} />
           </Route>
 
           {/* Student + Guardian (responsável gerenciando o perfil de um dependente) */}

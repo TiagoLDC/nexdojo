@@ -1,4 +1,5 @@
 import { Router, Request, Response, NextFunction } from 'express';
+import { getAcademyPlan, planHas, featureError, academyPlanSummary } from '../utils/systemPlan';
 import crypto from 'crypto';
 import pool from '../db';
 import { requireAuth } from '../middleware/auth';
@@ -27,7 +28,10 @@ function mapPlans(rows: any[]) {
 router.get('/', requireAuth, async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     if (req.user!.role === 'superuser') {
-      const [rows] = await pool.execute<any[]>('SELECT * FROM academies ORDER BY name ASC');
+      const [rows] = await pool.execute<any[]>(
+        `SELECT a.*, sp.name AS system_plan_name FROM academies a
+           LEFT JOIN system_plans sp ON sp.id = a.system_plan_id ORDER BY a.name ASC`
+      );
       res.json({ data: rows, total: (rows as any[]).length });
       return;
     }
@@ -98,6 +102,7 @@ router.get('/:id', requireAuth, async (req: Request, res: Response, next: NextFu
       [req.params.id]
     );
     academy.plans = mapPlans(planRows as any[]);
+    academy.system_plan = await academyPlanSummary(academy.id);
     res.json(academy);
   } catch (err) {
     next(err);
@@ -159,6 +164,29 @@ router.put('/:id', requireAuth, requireRole('admin', 'superuser'), async (req: R
   // então os campos são ignorados em silêncio, sem 403.
   const LICENSE_FIELDS = ['current_plan', 'plan_status', 'plan_expiration_date'];
   const fields = Object.keys(req.body).filter(k => ALLOWED.includes(k) && (role === 'superuser' || !LICENSE_FIELDS.includes(k)));
+
+  // Ligar um módulo exige que o plano do sistema o inclua (utils/systemPlan.ts). Desligar sempre pode.
+  const turningOn: [string, boolean][] = [
+    ['turnstile', fields.includes('turnstile_enabled') && !!req.body.turnstile_enabled],
+    ['kimono_loans', fields.includes('kimono_loan_enabled') && !!req.body.kimono_loan_enabled],
+    ['auto_inactivation', fields.includes('auto_inactivate_overdue_days') && Number(req.body.auto_inactivate_overdue_days) > 0],
+  ];
+  if (turningOn.some(([, on]) => on)) {
+    // Só conta como "ligar" o que estava desligado: as Configurações mandam a academia inteira,
+    // e um módulo que já estava ligado não pode travar o salvamento das outras opções.
+    const [cur] = await pool.execute<any[]>(
+      'SELECT turnstile_enabled, kimono_loan_enabled, auto_inactivate_overdue_days FROM academies WHERE id = ?',
+      [req.params.id]
+    );
+    const wasOn: Record<string, boolean> = {
+      turnstile: !!cur[0]?.turnstile_enabled,
+      kimono_loans: !!cur[0]?.kimono_loan_enabled,
+      auto_inactivation: Number(cur[0]?.auto_inactivate_overdue_days ?? 0) > 0,
+    };
+    const plan = await getAcademyPlan(String(req.params.id));
+    const missing = turningOn.find(([key, on]) => on && !wasOn[key] && !planHas(plan, key));
+    if (missing) { res.status(403).json({ error: featureError(plan, missing[0]), code: 'plan_feature', feature: missing[0] }); return; }
+  }
   const hasPlans = Array.isArray(req.body.plans);
 
   if (!fields.length && !hasPlans) { res.status(400).json({ error: 'Nenhum campo válido para atualizar' }); return; }
@@ -255,6 +283,7 @@ router.put('/:id', requireAuth, requireRole('admin', 'superuser'), async (req: R
       [req.params.id]
     );
     academy.plans = mapPlans(planRows as any[]);
+    academy.system_plan = await academyPlanSummary(academy.id);
     res.json(academy);
   } catch (err) {
     next(err);

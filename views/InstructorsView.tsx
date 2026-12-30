@@ -175,9 +175,10 @@ const InstructorsView: React.FC<{ academy: Academy; user: User }> = ({ academy, 
       setIsEditModalOpen(false);
       setEditingInstructor(null);
       setNewInstructorPassword('');
-    } catch (e) {
+    } catch (e: any) {
       console.error(e);
-      showNotification(t.savingError, 'error');
+      // Mensagem da API quando existe (ex.: limite de equipe do plano do NexDojo).
+      showNotification(e?.response?.data?.error || t.savingError, 'error');
     }
   };
 

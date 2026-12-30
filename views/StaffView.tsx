@@ -100,8 +100,8 @@ const StaffView: React.FC<{ academy: Academy; user: User }> = ({ academy }) => {
       setStaff(prev => [...prev, created as any]);
       setIsNewModalOpen(false);
       showNotification('Pré-cadastro criado! Link de convite gerado.');
-    } catch {
-      showNotification('Erro ao criar colaborador.', 'error');
+    } catch (e: any) {
+      showNotification(e?.response?.data?.error || 'Erro ao criar colaborador.', 'error');
     } finally {
       setSavingNew(false);
     }

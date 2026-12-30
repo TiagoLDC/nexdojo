@@ -1,4 +1,5 @@
 import { Router, Request, Response, NextFunction } from 'express';
+import { getAcademyPlan, planHas } from '../utils/systemPlan';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
@@ -66,7 +67,10 @@ const MODULO_DESLIGADO = { error: 'O módulo de catraca está desativado nesta a
 
 async function moduloAtivo(academyId: string): Promise<boolean> {
   const [rows] = await pool.execute<any[]>('SELECT turnstile_enabled FROM academies WHERE id = ?', [academyId]);
-  return !!rows[0]?.turnstile_enabled;
+  if (!rows[0]?.turnstile_enabled) return false;
+  // Ligado, mas o plano do sistema não inclui a catraca (o superusuário tirou o módulo do plano):
+  // vale o plano. Ligar sem o plano já é recusado no PUT /academies.
+  return planHas(await getAcademyPlan(academyId), 'turnstile');
 }
 
 async function requireModuloAdmin(req: Request, res: Response, next: NextFunction): Promise<void> {

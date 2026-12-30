@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { studentLimitError } from './systemPlan';
 import pool from '../db';
 import { getTodayBrasilia } from './date';
 
@@ -43,7 +44,9 @@ export async function runAutoInactivation(): Promise<number> {
          FROM students s
          JOIN academies a ON a.id = s.academy_id
          JOIN academy_plans p ON p.id = s.plan_id
+         LEFT JOIN system_plans sp ON sp.id = a.system_plan_id
         WHERE a.auto_inactivate_overdue_days > 0
+          AND (sp.id IS NULL OR JSON_CONTAINS(sp.features, '"auto_inactivation"'))
           AND s.status = 'Active'
           AND p.price > 0
           AND s.next_payment_date IS NOT NULL
@@ -118,7 +121,7 @@ export async function markReactivationExemption(
   }
 }
 
-export type AutoReactivation = 'reactivated' | 'still_overdue' | null;
+export type AutoReactivation = 'reactivated' | 'still_overdue' | 'plan_limit' | null;
 
 /**
  * Chamar depois de gravar um novo next_payment_date (registro de pagamento). Se o aluno está
@@ -149,6 +152,8 @@ export async function tryAutoReactivate(studentId: string, academyId: string): P
     aindaVencido = !!Number(r[0]?.vencido);
   }
   if (aindaVencido) return { result: 'still_overdue', days };
+  // Voltar a Ativo ocupa uma vaga do plano do sistema; sem vaga, continua Inativo e a tela avisa.
+  if (await studentLimitError(academyId)) return { result: 'plan_limit', days };
 
   const [u] = await pool.execute<any>(
     `UPDATE students SET status = 'Active', auto_inactivated_at = NULL

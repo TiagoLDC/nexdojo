@@ -404,9 +404,10 @@ const StudentsView: React.FC<StudentsViewProps> = ({ academy, user }) => {
       setIsEditModalOpen(false);
       setEditingStudent(null);
       setNewStudentPassword('');
-    } catch (e) {
+    } catch (e: any) {
       console.error(e);
-      showNotification(language === 'pt' ? "Erro ao salvar atleta." : "Error saving athlete.", 'error');
+      // Mensagem da API quando existe (ex.: limite de alunos ativos do plano do NexDojo).
+      showNotification(e?.response?.data?.error || (language === 'pt' ? "Erro ao salvar atleta." : "Error saving athlete."), 'error');
     }
   };
 
@@ -491,9 +492,9 @@ const StudentsView: React.FC<StudentsViewProps> = ({ academy, user }) => {
       const updated = await studentService.update(student.id, { status: 'Active' } as any);
       setStudents(prev => prev.map(s => s.id === updated.id ? updated : s));
       showNotification('Aluno aprovado com sucesso!');
-    } catch (e) {
+    } catch (e: any) {
       console.error(e);
-      showNotification('Erro ao aprovar aluno.', 'error');
+      showNotification(e?.response?.data?.error || 'Erro ao aprovar aluno.', 'error');
     }
   };
 

@@ -625,7 +625,7 @@ const DashboardView: React.FC<{ academy: Academy | null; user: User; onSwitchAca
 
     // Contagem por plano usando academias carregadas
     const plansCount = allAcademies.reduce((acc, a) => {
-      const plan = a.currentPlan || 'Free';
+      const plan = a.systemPlanName || a.currentPlan || 'Free';
       acc[plan] = (acc[plan] || 0) + 1;
       return acc;
     }, {} as Record<string, number>);
@@ -870,7 +870,7 @@ const DashboardView: React.FC<{ academy: Academy | null; user: User; onSwitchAca
                     <div className="flex items-center gap-2 text-indigo-600 font-black text-[9px] uppercase tracking-widest">
                        Acessar Painel <ChevronRight size={14} />
                     </div>
-                    <span className="text-[9px] font-bold text-slate-300 uppercase">{a.currentPlan || 'Free'}</span>
+                    <span className="text-[9px] font-bold text-slate-300 uppercase">{a.systemPlanName || a.currentPlan || 'Free'}</span>
                  </div>
               </motion.button>
             ))}
@@ -2211,7 +2211,7 @@ const DashboardView: React.FC<{ academy: Academy | null; user: User; onSwitchAca
                         acc.currentPlan === 'Gold' ? 'bg-yellow-100 text-yellow-700' :
                         'bg-slate-100 dark:bg-slate-800/50 text-slate-600 dark:text-slate-300'
                       }`}>
-                        {acc.currentPlan || 'Free'}
+                        {acc.systemPlanName || acc.currentPlan || 'Free'}
                       </span>
                       <div className="flex items-center gap-1.5">
                         <div className={`w-2 h-2 rounded-full ${acc.planStatus === 'Active' ? 'bg-green-500' : 'bg-red-500'}`} />
@@ -2276,7 +2276,7 @@ const DashboardView: React.FC<{ academy: Academy | null; user: User; onSwitchAca
                             acc.currentPlan === 'Gold' ? 'bg-yellow-100 text-yellow-700' :
                             'bg-slate-100 dark:bg-slate-800/50 text-slate-600 dark:text-slate-300'
                           }`}>
-                            {acc.currentPlan || 'Free'}
+                            {acc.systemPlanName || acc.currentPlan || 'Free'}
                           </span>
                         </td>
                         <td className="px-6 py-4">

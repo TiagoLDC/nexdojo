@@ -79,6 +79,7 @@ const CATEGORIES: Category[] = [
     actions: [
       'billing.subscription_created', 'billing.subscription_updated', 'billing.subscription_canceled',
       'billing.license_extended', 'billing.payment_overdue', 'billing.payment_reversed',
+      'billing.plan_changed', 'system_plan.created', 'system_plan.updated',
     ],
   },
 ];
@@ -116,7 +117,7 @@ const ACTION_LABELS: Record<string, string> = {
   'student.auto_inactivated': 'Aluno inativado automaticamente (mensalidade vencida)',
   'academy.auto_inactivate_change': 'Regra de inativação automática alterada',
   'student.auto_reactivated': 'Aluno reativado automaticamente (pagamento registrado)',
-  'student.auto_reactivate_skipped': 'Pagamento registrado, aluno segue inativo (ainda vencido)',
+  'student.auto_reactivate_skipped': 'Pagamento registrado, aluno segue inativo',
   'instructor.permission_change': 'Permissão do instrutor alterada',
   'turnstile.module_enabled': 'Módulo de catraca ativado',
   'turnstile.module_disabled': 'Módulo de catraca desativado',
@@ -145,6 +146,9 @@ const ACTION_LABELS: Record<string, string> = {
   'billing.license_extended': 'Pagamento recebido: licença estendida',
   'billing.payment_overdue': 'Fatura do NexDojo vencida',
   'billing.payment_reversed': 'Pagamento do NexDojo estornado ou contestado',
+  'billing.plan_changed': 'Plano do NexDojo trocado',
+  'system_plan.created': 'Plano do sistema criado',
+  'system_plan.updated': 'Plano do sistema alterado',
 };
 
 const FAILURE_REASONS: Record<string, string> = {
@@ -239,7 +243,9 @@ const describeDetails = (entry: AuditLogEntry): string => {
   }
   if (entry.action === 'student.auto_reactivated' || entry.action === 'student.auto_reactivate_skipped') {
     const br = (v: unknown) => (typeof v === 'string' ? v.slice(0, 10).split('-').reverse().join('/') : '?');
-    return `${d.name ?? ''} — vencimento de ${br(d.fromDue)} para ${br(d.toDue)}`.trim();
+    const motivo = entry.action !== 'student.auto_reactivate_skipped' ? ''
+      : d.reason === 'plan_limit' ? ' · limite de alunos ativos do plano' : ' · ainda vencido';
+    return `${d.name ?? ''} — vencimento de ${br(d.fromDue)} para ${br(d.toDue)}${motivo}`.trim();
   }
   if (entry.action === 'academy.auto_inactivate_change') {
     const txt = (v: unknown) => (Number(v) > 0 ? `${v} dias após o vencimento` : 'desligada');
@@ -262,6 +268,11 @@ const describeDetails = (entry: AuditLogEntry): string => {
         return `Fatura de ${brl(d.valor)} (venc. ${br(d.vencimento)}) · ${String(d.situacao ?? '').replace(/_/g, ' ').toLowerCase()}${origem}`;
       case 'billing.subscription_canceled':
         return String(d.motivo ?? '—');
+      case 'billing.plan_changed': {
+        const tipo = d.tipo === 'upgrade' ? 'Upgrade' : d.tipo === 'downgrade' ? 'Downgrade' : 'Troca';
+        const valor = typeof d.valor === 'number' && d.valor > 0 ? ` · ${brl(d.valor)}${d.ciclo === 'YEARLY' ? ' / ano' : ' / mês'}` : '';
+        return `${tipo}: ${d.de ?? 'sem plano'} → ${d.para ?? '?'}${valor}${d.semCobranca ? ' · sem mexer na cobrança' : ''}`;
+      }
       default:
         return d.para ? `${brl(d.para.valor)} · ${d.para.periodicidade ?? ''} · ${d.para.forma ?? ''}${d.para.vencimento ? ` · venc. ${br(d.para.vencimento)}` : ''}` : '—';
     }

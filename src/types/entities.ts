@@ -400,6 +400,22 @@ export interface AcademyPlan {
   schedules?: PlanSchedule[];
 }
 
+/** Plano do sistema contratado pela academia (api/src/utils/systemPlan.ts), com o uso atual. */
+export interface AcademySystemPlan {
+  id: string | null;
+  name: string | null;
+  /** Módulos liberados: announcements, chat, inventory, kimono_loans, auto_inactivation, audit_log, turnstile */
+  features: string[];
+  /** null = ilimitado */
+  maxStudents: number | null;
+  maxTeamUsers: number | null;
+  isTrial: boolean;
+  isPublic: boolean;
+  priceMonthly: number | null;
+  activeStudents: number;
+  teamUsers: number;
+}
+
 export interface Academy {
   id: string;
   name: string;
@@ -430,6 +446,9 @@ export interface Academy {
   kimonoLoanEnabled?: boolean;
   /** Módulo de catraca (integração NexDojo-Catraca). Desligado, nada de catraca funciona. */
   turnstileEnabled?: boolean;
+  /** Plano do sistema e uso (vem do GET /academies/:id). */
+  systemPlan?: AcademySystemPlan;
+  systemPlanName?: string | null;
   /** Catraca liberada pelo Secullum Academia: cada aluno diz se a mensalidade é no NexDojo ou no Secullum. */
   turnstileSecullum?: boolean;
 }

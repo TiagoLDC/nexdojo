@@ -1,4 +1,6 @@
 import { Router } from 'express';
+import { requireAuth } from '../middleware/auth';
+import { requireFeature } from '../utils/systemPlan';
 import authRouter from './auth';
 import studentsRouter from './students';
 import instructorsRouter from './instructors';
@@ -25,8 +27,12 @@ import clientErrorsRouter from './clientErrors';
 import turnstileRouter from './turnstile';
 import billingRouter from './billing';
 import asaasWebhookRouter from './asaasWebhook';
+import systemPlansRouter from './systemPlans';
 
 const router = Router();
+
+// Módulos que dependem do plano do sistema (utils/systemPlan.ts) são barrados aqui, na entrada.
+// requireAuth antes porque o requireFeature precisa saber a academia do usuário.
 
 router.get('/health', (_req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
@@ -43,20 +49,21 @@ router.use('/sessions', sessionsRouter);
 router.use('/attendance', attendanceRouter);
 router.use('/transactions', financesRouter);
 router.use('/calendar', calendarRouter);
-router.use('/chat', chatRouter);
-router.use('/products', inventoryRouter);
+router.use('/chat', requireAuth, requireFeature('chat'), chatRouter);
+router.use('/products', requireAuth, requireFeature('inventory'), inventoryRouter);
 router.use('/academies', academiesRouter);
 router.use('/recycle-bin', recycleBinRouter);
 router.use('/system-config', systemConfigRouter);
-router.use('/kimono-loans', kimonoLoansRouter);
+router.use('/kimono-loans', requireAuth, requireFeature('kimono_loans'), kimonoLoansRouter);
 router.use('/sports', sportsRouter);
-router.use('/announcements', announcementsRouter);
+router.use('/announcements', requireAuth, requireFeature('announcements'), announcementsRouter);
 router.use('/suggestions', suggestionsRouter);
 router.use('/absence-justifications', absenceJustificationsRouter);
-router.use('/audit-log', auditLogRouter);
+router.use('/audit-log', requireAuth, requireFeature('audit_log'), auditLogRouter);
 router.use('/client-errors', clientErrorsRouter);
 router.use('/turnstile', turnstileRouter);
 router.use('/billing', billingRouter);
 router.use('/asaas', asaasWebhookRouter);
+router.use('/system-plans', systemPlansRouter);
 
 export default router;

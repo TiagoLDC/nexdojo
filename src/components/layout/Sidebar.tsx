@@ -44,6 +44,8 @@ export const Sidebar: React.FC = () => {
     .filter((item) => item.roles.some((r) => effectiveRoles.includes(r)))
     .filter((item) => item.to !== '/kimonos' || academy?.kimonoLoanEnabled)
     .filter((item) => item.to !== '/catraca' || academy?.turnstileEnabled)
+    // Superusuário vê tudo (suporte; a API também o deixa passar). Sem plano carregado, não esconde.
+    .filter((item) => !item.feature || user.role === 'superuser' || !academy?.systemPlan || academy.systemPlan.features.includes(item.feature))
     .filter((item) => item.to !== '/students' || hasStudentsAccess(user.role, switcherProfiles));
 
   const isActive = (to: string) =>

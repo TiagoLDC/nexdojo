@@ -5,6 +5,8 @@ export interface NavItem {
   labelKey: string;
   icon: string;
   roles: UserRole[];
+  /** Módulo do plano do sistema que o item exige (Sidebar/MobileMenu escondem se a academia não tiver). */
+  feature?: string;
 }
 
 export const MAIN_NAV: NavItem[] = [
@@ -25,21 +27,22 @@ export const MANAGEMENT_NAV: NavItem[] = [
   // { to: '/schedules', labelKey: 'schedules', icon: 'Clock', roles: ['superuser', 'admin', 'instructor', 'staff', 'student'] },
   // { to: '/templates', labelKey: 'templates', icon: 'CalendarDays', roles: ['superuser', 'admin', 'instructor'] },
   { to: '/calendar', labelKey: 'calendar', icon: 'Calendar', roles: ['superuser', 'admin', 'instructor', 'staff', 'student'] },
-  { to: '/chat', labelKey: 'chat', icon: 'MessageSquare', roles: ['superuser', 'admin', 'instructor', 'staff', 'student'] },
-  { to: '/inventory', labelKey: 'inventory', icon: 'Shirt', roles: ['superuser', 'admin', 'instructor', 'staff', 'student'] },
+  { to: '/chat', labelKey: 'chat', icon: 'MessageSquare', roles: ['superuser', 'admin', 'instructor', 'staff', 'student'], feature: 'chat' },
+  { to: '/inventory', labelKey: 'inventory', icon: 'Shirt', roles: ['superuser', 'admin', 'instructor', 'staff', 'student'], feature: 'inventory' },
   // Só aparece se a academia tiver o módulo ativado (ver filtro extra em Sidebar/MobileMenu)
-  { to: '/kimonos', labelKey: 'kimonoLoans', icon: 'Shirt', roles: ['superuser', 'admin', 'instructor', 'staff'] },
+  { to: '/kimonos', labelKey: 'kimonoLoans', icon: 'Shirt', roles: ['superuser', 'admin', 'instructor', 'staff'], feature: 'kimono_loans' },
   { to: '/pay', labelKey: 'pay', icon: 'CreditCard', roles: ['student', 'guardian'] },
   { to: '/profile', labelKey: 'profile', icon: 'UserCircle', roles: ['student', 'guardian'] },
   { to: '/instructor-profile', labelKey: 'myData', icon: 'UserCircle', roles: ['instructor', 'staff'] },
   { to: '/justifications', labelKey: 'absenceJustifications', icon: 'FileText', roles: ['superuser', 'admin', 'instructor', 'staff', 'student', 'guardian'] },
-  { to: '/announcements', labelKey: 'announcements', icon: 'Megaphone', roles: ['superuser', 'admin'] },
+  { to: '/announcements', labelKey: 'announcements', icon: 'Megaphone', roles: ['superuser', 'admin'], feature: 'announcements' },
   { to: '/suggestions', labelKey: 'suggestions', icon: 'Lightbulb', roles: ['superuser', 'admin'] },
   { to: '/reports', labelKey: 'reports', icon: 'BarChart3', roles: ['superuser', 'admin'] },
   { to: '/recycle-bin', labelKey: 'recycleBin', icon: 'Trash2', roles: ['superuser', 'admin'] },
-  { to: '/logs', labelKey: 'auditLog', icon: 'ScrollText', roles: ['superuser', 'admin'] },
-  { to: '/catraca', labelKey: 'turnstile', icon: 'DoorOpen', roles: ['superuser', 'admin'] },
+  { to: '/logs', labelKey: 'auditLog', icon: 'ScrollText', roles: ['superuser', 'admin'], feature: 'audit_log' },
+  { to: '/catraca', labelKey: 'turnstile', icon: 'DoorOpen', roles: ['superuser', 'admin'], feature: 'turnstile' },
   { to: '/system-config', labelKey: 'systemConfig', icon: 'SlidersHorizontal', roles: ['superuser'] },
   { to: '/sports', labelKey: 'sports', icon: 'Trophy', roles: ['superuser'] },
+  { to: '/system-plans', labelKey: 'systemPlans', icon: 'Layers', roles: ['superuser'] },
   { to: '/logout', labelKey: 'logout', icon: 'LogOut', roles: ['superuser', 'admin', 'instructor', 'staff', 'student', 'guardian'] },
 ];

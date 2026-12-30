@@ -8,5 +8,6 @@ export function autoReactivationNote(updated: unknown): string {
   const r = (updated as { autoReactivation?: string | null } | null)?.autoReactivation;
   if (r === 'reactivated') return ' O aluno estava inativo por mensalidade vencida e foi REATIVADO automaticamente.';
   if (r === 'still_overdue') return ' Atenção: o aluno continua INATIVO, porque a mensalidade ainda está vencida além do prazo da inativação automática.';
+  if (r === 'plan_limit') return ' Atenção: o aluno continua INATIVO, porque a academia atingiu o limite de alunos ativos do plano do NexDojo.';
   return '';
 }

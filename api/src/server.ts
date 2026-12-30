@@ -465,6 +465,72 @@ async function applySchemaPatches() {
       INDEX idx_asaas_event_received (received_at)
     )
   `);
+
+  // Planos do sistema (utils/systemPlan.ts): o que a academia contrata do NexDojo. max_* NULL = ilimitado.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS system_plans (
+      id VARCHAR(36) PRIMARY KEY,
+      code VARCHAR(30) NOT NULL UNIQUE,
+      name VARCHAR(100) CHARACTER SET utf8mb4 NOT NULL,
+      description VARCHAR(500) CHARACTER SET utf8mb4 NULL,
+      price_monthly DECIMAL(10,2) NOT NULL DEFAULT 0,
+      price_yearly DECIMAL(10,2) NULL COMMENT 'NULL = sem opcao anual',
+      max_students INT NULL COMMENT 'Alunos ativos; NULL = ilimitado',
+      max_team_users INT NULL COMMENT 'Instrutores + colaboradores; NULL = ilimitado',
+      features JSON NOT NULL COMMENT 'Modulos liberados (utils/systemPlan.ts FEATURES)',
+      is_trial TINYINT(1) NOT NULL DEFAULT 0 COMMENT 'Plano dado no cadastro publico da academia',
+      trial_days INT NOT NULL DEFAULT 0,
+      is_public TINYINT(1) NOT NULL DEFAULT 1 COMMENT '1 = a academia pode escolher sozinha',
+      custom_price TINYINT(1) NOT NULL DEFAULT 0 COMMENT '1 = valor definido por academia pelo superusuario (ex.: VIP)',
+      active TINYINT(1) NOT NULL DEFAULT 1,
+      sort_order INT NOT NULL DEFAULT 0,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    )
+  `);
+  const [planCount] = await pool.query<any[]>('SELECT COUNT(*) AS n FROM system_plans');
+  if (Number(planCount[0].n) === 0) {
+    const all = ['announcements', 'chat', 'inventory', 'kimono_loans', 'auto_inactivation', 'audit_log', 'turnstile'];
+    const seed: [string, string, string, number, number | null, number | null, number | null, string[], number, number, number, number][] = [
+      // code, nome, descrição, mensal, anual, alunos, equipe, módulos, teste, dias, público, ordem
+      ['trial', 'Teste grátis', 'Tudo do Profissional por 14 dias, sem cartão.', 0, null, 50, 5,
+        all.filter(f => f !== 'turnstile'), 1, 14, 0, 0],
+      ['essencial', 'Essencial', 'Para academias começando: alunos, presença, graduação e mensalidades.', 89.9, 899, 50, 3,
+        ['announcements', 'chat', 'inventory'], 0, 0, 1, 1],
+      ['profissional', 'Profissional', 'Para academias em crescimento: mais alunos, equipe maior e automações.', 169.9, 1699, 200, 10,
+        ['announcements', 'chat', 'inventory', 'kimono_loans', 'auto_inactivation', 'audit_log'], 0, 0, 1, 2],
+      ['premium', 'Premium', 'Sem limites, com catraca e integração com o Secullum Academia.', 289.9, 2899, null, null,
+        all, 0, 0, 1, 3],
+      ['cortesia', 'Cortesia', 'Sem limites e sem cobrança: parceiros e academias anteriores aos planos.', 0, null, null, null,
+        all, 0, 0, 0, 9],
+    ];
+    for (const r of seed) {
+      await pool.query(
+        `INSERT INTO system_plans (id, code, name, description, price_monthly, price_yearly, max_students, max_team_users,
+           features, is_trial, trial_days, is_public, sort_order) VALUES (UUID(),?,?,?,?,?,?,?,?,?,?,?,?)`,
+        [r[0], r[1], r[2], r[3], r[4], r[5], r[6], JSON.stringify(r[7]), r[8], r[9], r[10], r[11]]
+      );
+    }
+  }
+  // VIP: pago, sem limites, tudo liberado, valor combinado com cada academia. Criado à parte da
+  // carga inicial para também nascer onde os outros planos já existirem.
+  await pool.query(
+    `INSERT INTO system_plans (id, code, name, description, price_monthly, price_yearly, max_students, max_team_users,
+       features, is_trial, trial_days, is_public, custom_price, sort_order)
+     SELECT UUID(), 'vip', 'VIP', 'Sem limites e com todos os módulos, com valor combinado com a academia.', 0, NULL, NULL, NULL,
+       ?, 0, 0, 0, 1, 8 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM system_plans WHERE code = 'vip')`,
+    [JSON.stringify(['announcements', 'chat', 'inventory', 'kimono_loans', 'auto_inactivation', 'audit_log', 'turnstile'])]
+  );
+  // Plano de cada academia. Roda uma vez só: enquanto a coluna não existe, nenhuma academia tem
+  // plano, e as que já existem vão todas para a Cortesia (sem limite, todos os módulos), para
+  // ninguém perder nada no dia em que os planos entram. Depois o superusuário troca uma a uma.
+  const [spCol] = await pool.query<any[]>(
+    `SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'academies' AND COLUMN_NAME = 'system_plan_id'`
+  );
+  if (!spCol.length) {
+    await pool.query(`ALTER TABLE academies ADD COLUMN system_plan_id VARCHAR(36) NULL COMMENT 'Plano do sistema (system_plans); NULL = sem limite' AFTER plan_expiration_date`);
+    await pool.query(`UPDATE academies SET system_plan_id = (SELECT id FROM system_plans WHERE code = 'cortesia')`);
+  }
 }
 
 async function start() {

@@ -1,4 +1,5 @@
 ﻿import { Router, Request, Response, NextFunction } from 'express';
+import { studentLimitError, teamLimitError } from '../utils/systemPlan';
 import { PoolConnection } from 'mysql2/promise';
 import pool from '../db';
 import { requireAuth } from '../middleware/auth';
@@ -136,6 +137,12 @@ router.post('/:id/restore', requireAuth, requireRole('admin', 'superuser'), asyn
         return;
       }
     }
+
+    // Restaurar ocupa vaga do plano do sistema: aluno ativo (o status volta como estava) ou equipe.
+    const limitErr = item.type === 'student' && (data.status ?? 'Active') === 'Active'
+      ? await studentLimitError(academyId)
+      : (item.type === 'instructor' || item.type === 'staff') ? await teamLimitError(academyId) : null;
+    if (limitErr) { res.status(403).json({ error: limitErr, code: 'plan_limit' }); return; }
 
     const beltRankId = (item.type === 'student' || item.type === 'instructor')
       ? await resolveBeltRankIdForRestore(academyId, data.belt_rank_id, data.belt)

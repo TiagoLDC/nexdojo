@@ -3,6 +3,7 @@ import { CreditCard, ExternalLink, Loader2, RefreshCw, Pencil, X, Save, Ban } fr
 import { ConfirmDialog, DateSelectInput } from '@/components/ui';
 import { formatDateBR } from '@/utils/date';
 import { billingService, BillingOverview, NexdojoInvoice } from './services/billingService';
+import { SystemPlanPicker } from './SystemPlanPicker';
 
 // "Minha assinatura" em Configurações: a mensalidade do sistema que a academia paga ao NexDojo.
 // O admin vê a situação e paga pela página do Asaas (cartão, Pix ou boleto digitados lá, nunca aqui);
@@ -49,6 +50,8 @@ const maskCpfCnpj = (raw: string) => {
 interface Props {
   academyId: string;
   isSuperuser: boolean;
+  /** Plano trocado: quem usa recarrega a academia (o menu esconde os módulos pelo plano). */
+  onPlanChanged?: () => void;
 }
 
 interface FormState {
@@ -56,7 +59,7 @@ interface FormState {
   cycle: string; billingType: string; description: string; nextDueDate: string;
 }
 
-export const NexdojoSubscriptionSection: React.FC<Props> = ({ academyId, isSuperuser }) => {
+export const NexdojoSubscriptionSection: React.FC<Props> = ({ academyId, isSuperuser, onPlanChanged }) => {
   const [data, setData] = useState<BillingOverview | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -66,6 +69,7 @@ export const NexdojoSubscriptionSection: React.FC<Props> = ({ academyId, isSuper
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const [cancelReason, setCancelReason] = useState('');
   const [canceling, setCanceling] = useState(false);
 
   const load = useCallback(async () => {
@@ -90,8 +94,8 @@ export const NexdojoSubscriptionSection: React.FC<Props> = ({ academyId, isSuper
   );
   const cycleLabel = (c?: string) => data?.cycles.find(x => x.value === c)?.label ?? c ?? '';
 
-  // O admin de academia sem assinatura (VIP, cortesia, ainda não migrada) não vê a seção.
-  if (!isSuperuser && (loading || loadError || !sub)) return null;
+  // Admin: sem a seção se nem carregou (ex.: API antiga); com ela, vê o plano e o uso mesmo sem assinatura.
+  if (!isSuperuser && loadError) return null;
 
   const sync = async () => {
     setSyncing(true); setMessage(null);
@@ -152,10 +156,10 @@ export const NexdojoSubscriptionSection: React.FC<Props> = ({ academyId, isSuper
   const cancel = async () => {
     setCanceling(true);
     try {
-      await billingService.cancel(academyId);
+      await billingService.cancel(academyId, cancelReason.trim());
       setConfirmCancel(false);
       await load();
-      setMessage('Assinatura cancelada. A licença atual continua valendo até o vencimento.');
+      setMessage('Assinatura cancelada no Asaas. O acesso continua até o fim do período já pago.');
     } catch (e) {
       setConfirmCancel(false);
       setMessage(errMsg(e, 'Não foi possível cancelar a assinatura.'));
@@ -193,6 +197,13 @@ export const NexdojoSubscriptionSection: React.FC<Props> = ({ academyId, isSuper
               )}
             </div>
 
+            <SystemPlanPicker
+              data={data}
+              academyId={academyId}
+              isSuperuser={isSuperuser}
+              onChanged={(m) => { void load(); setMessage(m); onPlanChanged?.(); }}
+            />
+
             {isSuperuser && !data.configured && (
               <p className="text-xs text-amber-600 bg-amber-50 dark:bg-amber-950/20 rounded-xl p-3">
                 A chave do Asaas não está configurada neste ambiente (ASAAS_API_KEY no api/.env).
@@ -211,9 +222,9 @@ export const NexdojoSubscriptionSection: React.FC<Props> = ({ academyId, isSuper
                 <p className="text-xs text-slate-500">{BILLING_TYPES.find(b => b.value === sub.billingType)?.label ?? sub.billingType}</p>
                 {isSuperuser && <p className="text-[11px] text-slate-400">{sub.billingName} · {maskCpfCnpj(sub.cpfCnpj)} · {sub.billingEmail}</p>}
               </div>
-            ) : (
+            ) : isSuperuser ? (
               <p className="text-sm text-slate-500">Esta academia ainda não tem assinatura no Asaas.</p>
-            )}
+            ) : null}
 
             {openInvoice && sub?.status === 'Active' && (
               <div className={`rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 ${openInvoice.status === 'OVERDUE' ? 'bg-red-50 dark:bg-red-950/20' : 'bg-indigo-50 dark:bg-indigo-950/20'}`}>
@@ -276,9 +287,9 @@ export const NexdojoSubscriptionSection: React.FC<Props> = ({ academyId, isSuper
                   <Pencil size={14} /> {creating ? 'Criar assinatura' : 'Alterar assinatura'}
                 </button>
               )}
-              {isSuperuser && data.configured && sub?.status === 'Active' && (
+              {data.configured && sub?.status === 'Active' && (
                 <button
-                  onClick={() => setConfirmCancel(true)}
+                  onClick={() => { setCancelReason(''); setConfirmCancel(true); }}
                   className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-red-600 hover:bg-red-50 dark:hover:bg-red-950/20 text-[10px] font-black uppercase tracking-widest"
                 >
                   <Ban size={14} /> Cancelar assinatura
@@ -372,7 +383,24 @@ export const NexdojoSubscriptionSection: React.FC<Props> = ({ academyId, isSuper
         onConfirm={cancel}
         loading={canceling}
         title="Cancelar assinatura"
-        message="O Asaas para de gerar cobranças e remove as faturas em aberto. A licença atual continua valendo até o vencimento dela."
+        message={
+          <div className="space-y-3 text-left">
+            <p>
+              As cobranças param e as faturas em aberto são removidas.
+              {data?.academy.planExpirationDate
+                ? ` O acesso continua normal até ${formatDateBR(data.academy.planExpirationDate)}, o fim do período já pago.`
+                : ' O acesso continua normal até o fim do período já pago.'}
+              {' '}Para voltar, é só escolher um plano de novo nesta tela.
+            </p>
+            <textarea
+              value={cancelReason}
+              onChange={e => setCancelReason(e.target.value.slice(0, 500))}
+              rows={3}
+              placeholder={isSuperuser ? 'Motivo (opcional)' : 'Conte o motivo, se quiser — ajuda a melhorar o NexDojo (opcional)'}
+              className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-800 dark:text-white outline-none focus:ring-2 focus:ring-red-400"
+            />
+          </div>
+        }
         confirmLabel="Cancelar assinatura"
         variant="danger"
       />

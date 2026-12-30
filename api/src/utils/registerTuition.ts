@@ -99,7 +99,7 @@ export async function registerTuitionPayment(req: Request, input: RegisterTuitio
         entityType: 'student',
         entityId: tx.studentId,
         academyId: input.academyId,
-        details: { name: tx.name, from_due: tx.paidDue, to_due: tx.nextDue, days: r.days },
+        details: { name: tx.name, from_due: tx.paidDue, to_due: tx.nextDue, days: r.days, reason: r.result },
       });
     }
   }

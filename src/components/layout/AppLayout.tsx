@@ -94,7 +94,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
           ].join(' ')}
         >
           <div className="bg-amber-400 text-amber-950 text-[8px] font-black uppercase tracking-widest px-3 py-px rounded-b-lg select-none shadow-sm">
-            VERSÃO QAS 30/12/2026 14:54:07
+            VERSÃO QAS 30/12/2026 16:39:58
           </div>
         </div>
       )}

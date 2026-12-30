@@ -1,4 +1,5 @@
 import { Router, Request, Response, NextFunction } from 'express';
+import { studentLimitError } from '../utils/systemPlan';
 import bcrypt from 'bcrypt';
 import pool from '../db';
 import { requireAuth } from '../middleware/auth';
@@ -196,6 +197,17 @@ router.put('/:id', requireAuth, requireRole('admin', 'superuser'), async (req: R
     if (!updates.length) {
       res.status(400).json({ error: 'Nenhum campo válido para atualizar' });
       return;
+    }
+
+    // Desbloquear a conta reativa a matrícula do aluno (abaixo): ocupa vaga do plano do sistema.
+    if (req.body.status === 'Active') {
+      const [inactive] = await pool.execute<any[]>(
+        `SELECT COUNT(*) AS n FROM students WHERE user_id = ? AND academy_id = ? AND status = 'Inactive'`,
+        [req.params.id, academyId]
+      );
+      const adding = Number(inactive[0].n);
+      const limitErr = adding ? await studentLimitError(academyId, adding) : null;
+      if (limitErr) { res.status(403).json({ error: limitErr, code: 'plan_limit' }); return; }
     }
 
     await pool.execute(

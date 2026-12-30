@@ -1,4 +1,5 @@
 ﻿import { Router, Request, Response, NextFunction } from 'express';
+import { studentLimitError } from '../utils/systemPlan';
 import bcrypt from 'bcrypt';
 import crypto from 'crypto';
 import pool from '../db';
@@ -233,6 +234,12 @@ router.post('/', requireAuth, requireRole('admin', 'superuser', 'staff'), async 
 
   const b = req.body;
 
+  // Aluno novo já ativo ocupa uma vaga do plano do sistema (utils/systemPlan.ts).
+  if ((b.status ?? 'Active') === 'Active') {
+    const limitErr = await studentLimitError(academyId);
+    if (limitErr) { res.status(403).json({ error: limitErr, code: 'plan_limit' }); return; }
+  }
+
   // Se email sem senha: só é permitido se já existir um usuário com esse email (vincula)
   if (b.email && !b.password) {
     const [userCheck] = await pool.execute<any[]>(
@@ -430,6 +437,12 @@ router.put('/:id', requireAuth, async (req: Request, res: Response, next: NextFu
     let autoReactivation: AutoReactivation = null;
     if (!fields.length && !newPassword) { res.status(400).json({ error: 'Nenhum campo válido para atualizar' }); return; }
 
+    // Voltar a Ativo (aprovar, reativar, destrancar) ocupa uma vaga do plano do sistema.
+    if (fields.includes('status') && req.body.status === 'Active' && existing[0].status !== 'Active') {
+      const limitErr = await studentLimitError(academyId);
+      if (limitErr) { res.status(403).json({ error: limitErr, code: 'plan_limit' }); return; }
+    }
+
     if (fields.length) {
       const set = fields.map(f => `${f} = ?`).join(', ');
       const values = fields.map(f => req.body[f] ?? null);
@@ -493,7 +506,7 @@ router.put('/:id', requireAuth, async (req: Request, res: Response, next: NextFu
             action: r.result === 'reactivated' ? 'student.auto_reactivated' : 'student.auto_reactivate_skipped',
             entityType: 'student',
             entityId: req.params.id,
-            details: { name: existing[0].name, from_due: existing[0].next_payment_date, to_due: req.body.next_payment_date, days: r.days },
+            details: { name: existing[0].name, from_due: existing[0].next_payment_date, to_due: req.body.next_payment_date, days: r.days, reason: r.result },
           });
         }
       }

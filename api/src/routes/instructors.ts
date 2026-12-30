@@ -1,4 +1,5 @@
 ﻿import { Router, Request, Response, NextFunction } from 'express';
+import { teamLimitError } from '../utils/systemPlan';
 import bcrypt from 'bcrypt';
 import pool from '../db';
 import { requireAuth } from '../middleware/auth';
@@ -129,6 +130,10 @@ router.post('/', requireAuth, requireRole('admin', 'superuser'), async (req: Req
     status: { enum: STATUS_VALUES },
   });
   if (errors.length) { res.status(400).json({ error: errors[0] }); return; }
+
+  // Equipe (instrutores + colaboradores) tem limite no plano do sistema (utils/systemPlan.ts).
+  const teamErr = await teamLimitError(academyId);
+  if (teamErr) { res.status(403).json({ error: teamErr, code: 'plan_limit' }); return; }
 
   if (req.body.email) {
     const [dupCheck] = await pool.execute<any[]>(

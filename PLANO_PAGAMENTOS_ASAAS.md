@@ -354,7 +354,7 @@ Conta Asaas do próprio NexDojo, sem subconta, split ou repasse. Nada do BaaS (l
 - [x] Checkout simulado (planos Silver/Gold/Black Belt) removido; admin não altera mais plano, situação nem vencimento da licença pela API
 - [x] Logs do Sistema → categoria "Assinatura NexDojo"
 - [x] Testado direto no sandbox: criar cliente e assinatura, ler cobranças, alterar valor (atinge as em aberto), excluir (remove as em aberto)
-- [ ] Deploy no QAS com `ASAAS_API_KEY` e `ASAAS_WEBHOOK_TOKEN` no `.env` de lá; webhook do sandbox apontando para `https://qas.nexdojo.com.br/api/asaas/webhook`
+- [x] Deploy no QAS (#263, 30/12/2026) com `ASAAS_API_KEY` e `ASAAS_WEBHOOK_TOKEN` no `.env` de lá; webhook "NexDojo QAS" criado pela API no sandbox (21 eventos, e-mail de falha = o da própria conta), entrega conferida
 - [ ] Roteiro de teste no QAS (abaixo)
 - [ ] Decisões em aberto: regra de bloqueio por atraso (hoje só registra), quem cadastra o CNPJ (hoje o superusuário), NFS-e pelo Asaas
 - [ ] PRD: conta real aprovada, `ASAAS_BASE_URL=https://api.asaas.com/v3`, chave e token próprios, webhook apontando para `sistema.nexdojo.com.br`
@@ -366,6 +366,33 @@ Roteiro no QAS, só com a academia de teste e e-mail de cobrança próprio:
 4. Reenviar um evento pelo painel do Asaas → efeito uma vez só; chamada sem o token → 401
 5. Alterar valor → faturas em aberto mudam; cancelar → faturas em aberto somem, licença atual continua
 6. Estorno pelo painel → fatura "Estornada" e registro no log, licença não muda
+
+### Fase 1C — Planos do sistema: limites, módulos, teste grátis, upgrade e downgrade (código pronto em 30/12/2026, sem commit)
+- [x] Tabela `system_plans` (superusuário cria e edita em `/system-plans`; não exclui, desativa) e `academies.system_plan_id`
+- [x] Planos iniciais (criados no boot se a tabela estiver vazia):
+
+| Plano | Mensal | Anual | Alunos ativos | Equipe | Módulos |
+|---|---|---|---|---|---|
+| Teste grátis (14 dias, não público) | — | — | 50 | 5 | tudo do Profissional |
+| Essencial | R$ 89,90 | R$ 899 | 50 | 3 | mural, chat, estoque |
+| Profissional | R$ 169,90 | R$ 1.699 | 200 | 10 | + quimonos, inativação automática, logs |
+| Premium | R$ 289,90 | R$ 2.899 | ilimitado | ilimitada | + catraca/Secullum |
+| VIP (não público) | valor por academia | valor por academia | ilimitado | ilimitada | tudo |
+| Cortesia (não público) | — | — | ilimitado | ilimitada | tudo |
+
+  Base de todos: alunos, presença, graduação, planos de aula, mensalidades, calendário, justificativas, relatórios. Anual = 10 meses (2 grátis).
+- [x] Academias que já existiam vão para a Cortesia no primeiro boot (nada muda para elas); cadastro público entra no Teste grátis com licença até o fim do teste
+- [x] Limites efetivos: aluno ativo (cadastro, aprovação, reativação na ficha, desbloqueio em Usuários, lixeira, reativação automática pelo pagamento) e equipe (cadastro de instrutor e colaborador, autocadastro de instrutor, lixeira); superusuário não tem exceção
+- [x] Módulos efetivos: rotas de chat, estoque, quimonos, mural e logs recusadas sem o módulo (superusuário passa); catraca recusada no bloqueio central; inativação automática só roda com o módulo; ligar catraca, quimonos ou inativação exige o módulo; menu esconde o que o plano não tem
+- [x] Troca de plano em Configurações → Assinatura NexDojo: o admin escolhe entre os públicos (a partir de plano público ou do teste; cortesia/contrato ficam com a equipe), o superusuário entre todos, com opção de não mexer na cobrança
+- [x] Downgrade recusado com a lista do que ajustar: alunos ativos acima do limite, equipe acima do limite, catraca/quimonos/inativação ligados sem o módulo no plano novo
+- [x] Plano vale na hora; com assinatura, o valor novo vale a partir das faturas em aberto (sem pró-rata); sem assinatura e plano pago, pede CPF/CNPJ e cria a assinatura com a primeira fatura vencendo hoje
+- [x] VIP: plano com `custom_price`; o superusuário digita o valor de cada academia (mensal ou anual) ao atribuir, e pode escolher o primeiro vencimento (sem escolher: quando a licença atual termina). Ex.: Saikoo R$ 250, Guerreiros R$ 100
+- [x] Primeira fatura de assinatura nova vence quando a licença atual termina (fim do teste ou do período pago), ou hoje se já terminou
+- [x] Cancelamento pelo cliente (admin) em Assinatura NexDojo, com motivo opcional no log: cancela no Asaas, remove faturas em aberto, acesso segue até o fim do período pago; "Reativar assinatura" no plano atual para voltar
+- [x] E-mail para a equipe NexDojo (`utils/ownerNotify.ts`) em: academia nova, pagamento confirmado (uma vez por fatura), upgrade, downgrade, troca de plano e cancelamento. Destinatários padrão tidomingues@yahoo.com.br e contato@tnadigital.com.br; `NEXDOJO_NOTIFY_EMAILS` no `api/.env` troca a lista (vírgula) ou desliga (`off`). Assunto com `[QAS]` fora da produção; falha de envio só vai para o console
+- [ ] Decidir o que acontece quando o teste termina sem plano pago, ou a licença vence depois de cancelar (hoje só o aviso de licença vencida no Dashboard)
+- [ ] Testar no QAS
 
 ### Fase 2 — Subconta da academia e taxa NexDojo
 - [ ] Tabelas, criptografia da chave e cliente da API do Asaas
