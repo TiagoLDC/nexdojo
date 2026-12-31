@@ -92,6 +92,12 @@ export const NexdojoSubscriptionSection: React.FC<Props> = ({ academyId, isSuper
 
   useEffect(() => { setLoading(true); void load(); }, [load]);
 
+  // Vindo do botão "Alterar plano" do Dashboard (/settings#assinatura): rola até esta seção quando carrega.
+  useEffect(() => {
+    if (loading || window.location.hash !== '#assinatura') return;
+    document.getElementById('assinatura')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [loading]);
+
   const sub = data?.subscription ?? null;
   const openInvoice: NexdojoInvoice | undefined = useMemo(
     () => [...(data?.invoices ?? [])]
@@ -218,7 +224,7 @@ export const NexdojoSubscriptionSection: React.FC<Props> = ({ academyId, isSuper
   const labelCls = 'block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5';
 
   return (
-    <section className="space-y-4">
+    <section id="assinatura" className="space-y-4 scroll-mt-24">
       <h2 className="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest px-4">Assinatura NexDojo</h2>
       <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-100 dark:border-slate-800 shadow-sm p-5 md:p-6 space-y-5 transition-colors">
         {loading ? (

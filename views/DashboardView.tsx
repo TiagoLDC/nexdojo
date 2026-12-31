@@ -2702,20 +2702,44 @@ const DashboardView: React.FC<{ academy: Academy | null; user: User; onSwitchAca
             <div className="w-14 h-14 bg-white/20 rounded-2xl flex items-center justify-center mb-6 backdrop-blur-md">
               <ShieldCheck size={32} />
             </div>
-            <h3 className="text-2xl font-black italic tracking-tighter uppercase mb-2">Plano Ativo</h3>
+            <h3 className="text-2xl font-black italic tracking-tighter uppercase mb-2">
+              {academy?.systemPlan?.isTrial ? 'Teste grátis' : 'Plano Ativo'}
+            </h3>
             <p className="text-indigo-100 text-sm font-medium leading-relaxed">
-              Você está aproveitando todos os recursos do plano <span className="text-white font-black">{academy?.currentPlan || 'Premium'}</span>.
+              Plano <span className="text-white font-black">{academy?.systemPlan?.name || academy?.systemPlanName || academy?.currentPlan || '—'}</span>
+              {academy?.planExpirationDate && (
+                <> · {academy?.systemPlan?.isTrial ? 'termina em' : 'licença até'} <span className="text-white font-black">{new Date(String(academy.planExpirationDate).slice(0, 10) + 'T12:00:00').toLocaleDateString('pt-BR')}</span></>
+              )}
             </p>
           </div>
-          
-          <div className="relative z-10 mt-8">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-[10px] font-black uppercase tracking-widest opacity-70">Uso de Armazenamento</span>
-              <span className="text-[10px] font-black uppercase tracking-widest">72%</span>
-            </div>
-            <div className="w-full h-3 bg-white/20 rounded-full overflow-hidden">
-              <div className="h-full bg-white dark:bg-slate-800 w-[72%] rounded-full" />
-            </div>
+
+          <div className="relative z-10 mt-8 space-y-4">
+            {academy?.systemPlan && (() => {
+              const used = academy.systemPlan.activeStudents;
+              const max = academy.systemPlan.maxStudents;
+              const pct = max ? Math.min(100, Math.round((used / max) * 100)) : 0;
+              return (
+                <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-[10px] font-black uppercase tracking-widest opacity-70">Alunos ativos</span>
+                    <span className="text-[10px] font-black uppercase tracking-widest">{max ? `${used} de ${max}` : `${used} · ilimitado`}</span>
+                  </div>
+                  {max ? (
+                    <div className="w-full h-3 bg-white/20 rounded-full overflow-hidden">
+                      <div className="h-full bg-white rounded-full" style={{ width: `${pct}%` }} />
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })()}
+            {(user.role === 'admin' || user.role === 'superuser') && (
+              <Link
+                to="/settings#assinatura"
+                className="inline-flex items-center justify-center gap-2 w-full px-5 py-3 bg-white text-indigo-700 hover:bg-indigo-50 rounded-xl text-[10px] font-black uppercase tracking-widest shadow-sm active:scale-95 transition-all"
+              >
+                <ShieldCheck size={14} /> Alterar plano
+              </Link>
+            )}
           </div>
 
           {/* Efeito de decoração */}
