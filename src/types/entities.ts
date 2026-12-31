@@ -436,6 +436,8 @@ export interface Academy {
   currentPlan?: SystemPlanName;
   planStatus?: PlanStatus;
   planExpirationDate?: string;
+  /** Dias de tolerância depois do vencimento da licença antes do bloqueio (padrão 3). */
+  licenseGraceDays?: number;
   paymentWarningDays?: number;
   /** Dias de mensalidade vencida até inativar o aluno automaticamente; 0 = desligado. */
   autoInactivateOverdueDays?: number;

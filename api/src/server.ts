@@ -549,6 +549,15 @@ async function applySchemaPatches() {
   if (!cols.has('problem')) {
     await pool.query(`ALTER TABLE nexdojo_subscriptions ADD COLUMN problem VARCHAR(255) CHARACTER SET utf8mb4 NULL AFTER status, ADD COLUMN problem_at DATETIME NULL AFTER problem`);
   }
+  // Tolerância depois do vencimento da licença antes de bloquear (utils/license.ts). Só o
+  // superusuário muda, por academia.
+  const [graceCol] = await pool.query<any[]>(
+    `SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'academies' AND COLUMN_NAME = 'license_grace_days'`
+  );
+  if (!graceCol.length) {
+    await pool.query(`ALTER TABLE academies ADD COLUMN license_grace_days INT NOT NULL DEFAULT 3 COMMENT 'Dias de tolerancia apos o vencimento da licenca antes do bloqueio' AFTER system_plan_id`);
+  }
+
   // Cobrança avulsa (pagamento não recorrente) não tem assinatura: o id dela fica aqui só para
   // saber qual reaproveitar quando o admin clica em pagar de novo.
   const [invCol] = await pool.query<any[]>(

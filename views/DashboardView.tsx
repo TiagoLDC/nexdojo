@@ -2406,6 +2406,21 @@ const DashboardView: React.FC<{ academy: Academy | null; user: User; onSwitchAca
                       yearTo={new Date().getFullYear() + 10}
                     />
                   </div>
+                  <div className="space-y-2">
+                    <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Tolerância antes do bloqueio (dias)</label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={60}
+                      value={selectedAcademy.licenseGraceDays ?? 3}
+                      onChange={(e) => {
+                        const n = Math.max(0, Math.min(60, parseInt(e.target.value, 10) || 0));
+                        setSelectedAcademy({ ...selectedAcademy, licenseGraceDays: n });
+                      }}
+                      className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-100 dark:border-slate-800 rounded-2xl p-4 text-sm font-bold"
+                    />
+                    <p className="text-[10px] text-slate-400 ml-1">Depois do vencimento da licença, a academia segue usando o sistema por estes dias, com aviso. Passado o prazo sem pagamento, só o admin entra, para regularizar.</p>
+                  </div>
                 </div>
 
                 <div className="bg-indigo-50 dark:bg-indigo-900/10 p-6 rounded-3xl space-y-2">

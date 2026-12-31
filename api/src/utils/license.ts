@@ -7,8 +7,10 @@ import { asaasEnv } from './asaas';
  * Situação da licença do NexDojo de uma academia: avisos ao admin e bloqueio de uso.
  *
  * Regra (decidida em 30/12/2026):
- * - Licença vale até academies.plan_expiration_date, inclusive. No dia seguinte, sem pagamento,
- *   a academia fica "pendente": só o admin entra, e só para regularizar (Assinatura NexDojo).
+ * - Licença vale até academies.plan_expiration_date, inclusive. Depois disso há uma tolerância de
+ *   academies.license_grace_days dias (padrão 3, só o superusuário muda), com o aviso de vencida;
+ *   passada a tolerância, sem pagamento, a academia fica "pendente": só o admin entra, e só para
+ *   regularizar (Assinatura NexDojo).
  *   Os demais perfis (instrutor, colaborador, aluno, responsável) recebem a tela de acesso suspenso.
  * - plan_status 'Suspended' (posto à mão pelo superusuário) bloqueia na hora, com qualquer data.
  * - Isentas: academia sem plano do sistema, ou num plano gratuito que não é teste nem de valor
@@ -32,6 +34,8 @@ export interface LicenseState {
   expiration: string | null;
   /** Dias até o vencimento (0 = vence hoje, negativo = vencida há N dias). null sem vencimento. */
   daysLeft: number | null;
+  /** Dias de tolerância depois do vencimento antes do bloqueio. */
+  graceDays: number;
 }
 
 const daysBetween = (from: string, to: string): number => {
@@ -42,7 +46,7 @@ const daysBetween = (from: string, to: string): number => {
 
 export async function getLicenseState(academyId: string): Promise<LicenseState | null> {
   const [rows] = await pool.execute<any[]>(
-    `SELECT a.plan_status, a.plan_expiration_date, p.id AS plan_id, p.name AS plan_name, p.price_monthly,
+    `SELECT a.plan_status, a.plan_expiration_date, a.license_grace_days, p.id AS plan_id, p.name AS plan_name, p.price_monthly,
             p.is_trial, p.custom_price
        FROM academies a LEFT JOIN system_plans p ON p.id = a.system_plan_id WHERE a.id = ?`,
     [academyId]
@@ -54,10 +58,11 @@ export async function getLicenseState(academyId: string): Promise<LicenseState |
   const expiration = a.plan_expiration_date ? String(a.plan_expiration_date).slice(0, 10) : null;
   const daysLeft = expiration ? daysBetween(getTodayBrasilia(), expiration) : null;
   const suspended = a.plan_status === 'Suspended';
+  const graceDays = Math.max(0, Number(a.license_grace_days ?? 3) || 0);
   return {
-    exempt, suspended, isTrial, expiration, daysLeft,
+    exempt, suspended, isTrial, expiration, daysLeft, graceDays,
     planName: a.plan_name ?? null,
-    blocked: suspended || (!exempt && daysLeft !== null && daysLeft < 0),
+    blocked: suspended || (!exempt && daysLeft !== null && daysLeft < -graceDays),
   };
 }
 
@@ -127,6 +132,10 @@ export interface LicenseNotice {
   invoice_url: string | null;
 }
 
+const addDaysIso = (d: string, n: number): string => {
+  const dt = new Date(Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10) + n));
+  return dt.toISOString().slice(0, 10);
+};
 const fmt = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
 const plural = (n: number, s: string, p: string) => `${n} ${n === 1 ? s : p}`;
 
@@ -170,6 +179,21 @@ export async function buildNotice(academyId: string): Promise<LicenseNotice> {
   const what = st.isTrial ? 'O teste grátis' : 'A mensalidade do NexDojo';
   const exp = fmt(st.expiration!);
 
+  // Vencida, ainda na tolerância: avisa até quando dá para pagar antes do bloqueio.
+  if (d < 0 && !st.blocked) {
+    const left = st.graceDays + d; // dias de uso que restam depois de hoje
+    const lockDate = addDaysIso(st.expiration!, st.graceDays + 1);
+    return {
+      ...base, level: 'danger',
+      title: st.isTrial
+        ? `Teste grátis encerrado · bloqueio ${left === 0 ? 'amanhã' : `em ${plural(left + 1, 'dia', 'dias')}`}`
+        : `Mensalidade vencida há ${plural(-d, 'dia', 'dias')} · bloqueio ${left === 0 ? 'amanhã' : `em ${plural(left + 1, 'dia', 'dias')}`}`,
+      message: st.isTrial
+        ? `O teste grátis terminou em ${exp}. Escolha um plano até ${fmt(addDaysIso(lockDate, -1))} para o sistema não ser bloqueado em ${fmt(lockDate)}.`
+        : `A mensalidade venceu em ${exp}. Pague até ${fmt(addDaysIso(lockDate, -1))} para o sistema não ser bloqueado em ${fmt(lockDate)}.`,
+    };
+  }
+
   if (d < 0) {
     return {
       ...base, level: 'danger',
@@ -185,7 +209,7 @@ export async function buildNotice(academyId: string): Promise<LicenseNotice> {
     if (sub.problem || openInv?.status === 'OVERDUE') {
       return {
         ...base, level: 'danger', title: 'Problema no pagamento da assinatura',
-        message: `${sub.problem || 'A fatura está em atraso.'} Pague a fatura ou cadastre outro cartão até ${exp} para não ter o sistema bloqueado.`,
+        message: `${sub.problem || 'A fatura está em atraso.'} Pague a fatura ou cadastre outro cartão até ${fmt(addDaysIso(st.expiration!, st.graceDays))} para não ter o sistema bloqueado.`,
       };
     }
     if (everPaid || d > REMINDER_DAYS) return base;

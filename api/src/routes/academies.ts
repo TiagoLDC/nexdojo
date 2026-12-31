@@ -137,8 +137,20 @@ router.put('/:id', requireAuth, requireRole('admin', 'superuser'), async (req: R
     'pix_key', 'pix_type', 'bank_name', 'bank_agency', 'bank_account',
     'current_plan', 'plan_status', 'plan_expiration_date', 'payment_warning_days',
     'qr_code_presenca', 'kimono_loan_enabled', 'turnstile_enabled', 'turnstile_secullum',
-    'auto_inactivate_overdue_days',
+    'auto_inactivate_overdue_days', 'license_grace_days',
   ];
+
+  // Tolerância depois do vencimento da licença antes do bloqueio (utils/license.ts).
+  if (req.body.license_grace_days !== undefined && req.body.license_grace_days !== null) {
+    const g = Number(req.body.license_grace_days);
+    if (!Number.isInteger(g) || g < 0 || g > 60) {
+      res.status(400).json({ error: 'Tolerância antes do bloqueio deve ser um número inteiro de 0 a 60 dias' });
+      return;
+    }
+    req.body.license_grace_days = g;
+  } else {
+    delete req.body.license_grace_days;
+  }
 
   // Vazio = desligado (0). Inteiro: a regra compara dias de calendário.
   if (req.body.auto_inactivate_overdue_days !== undefined) {
@@ -163,7 +175,7 @@ router.put('/:id', requireAuth, requireRole('admin', 'superuser'), async (req: R
   // Licença do NexDojo (plano, situação e vencimento): só o superusuário ou o pagamento no Asaas
   // (utils/nexdojoBilling.ts) mudam. O admin salva as Configurações mandando a academia inteira,
   // então os campos são ignorados em silêncio, sem 403.
-  const LICENSE_FIELDS = ['current_plan', 'plan_status', 'plan_expiration_date'];
+  const LICENSE_FIELDS = ['current_plan', 'plan_status', 'plan_expiration_date', 'license_grace_days'];
   const fields = Object.keys(req.body).filter(k => ALLOWED.includes(k) && (role === 'superuser' || !LICENSE_FIELDS.includes(k)));
 
   // Ligar um módulo exige que o plano do sistema o inclua (utils/systemPlan.ts). Desligar sempre pode.
